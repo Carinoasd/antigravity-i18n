@@ -52,6 +52,7 @@ program
   .option('--dry-run', '只預覽命中字串數與預計覆蓋率，不修改任何檔案')
   .option('-f, --force', '已套用過時仍強制重新套用（可用於切換語系）')
   .option('--no-runtime', 'app 目標：停用執行期 DOM 注入層，只套用靜態字串替換')
+  .option('--no-panel', 'app 目標：只套用翻譯，不掛載背景圖與 Ctrl+Alt+B 面板')
   .addHelpText(
     'after',
     `

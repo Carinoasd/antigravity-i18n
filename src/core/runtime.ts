@@ -55,6 +55,8 @@ export interface RuntimeLayerInfo {
   format?: ModuleFormat;
   /** 是否載入翻譯 runtime（僅背景模式為 false） */
   translation?: boolean;
+  /** 是否掛載背景圖與 Ctrl+Alt+B 面板（--no-panel 為 false） */
+  panel?: boolean;
   /** runtime 內打包的語系（面板可免重整切換） */
   langs?: Lang[];
   /** 未啟用的原因 */
@@ -67,6 +69,11 @@ export interface HookOptions {
    * 僅背景模式（--lang none）為 false：不讀 runtime 檔，只負責背景與介面面板。
    */
   translate?: boolean;
+  /**
+   * 是否掛載背景圖與 Ctrl+Alt+B 面板（預設 true）。
+   * 設為 false 時（--no-panel）只載入翻譯，不注入背景與介面面板。
+   */
+  panel?: boolean;
 }
 
 const PLACEHOLDER_RE = /\{[A-Za-z_][A-Za-z0-9_]*\}|%[sd]/;
@@ -222,7 +229,10 @@ function installSource(): string {
 export function buildHook(format: ModuleFormat, runtimeFileName = RUNTIME_FILE_NAME, opts: HookOptions = {}): string {
   const file = JSON.stringify(`./${runtimeFileName}`);
   const translate = opts.translate !== false;
-  const version = `/* antigravity-i18n:hook-version ${HOOK_VERSION}${translate ? '' : ' background-only'} */`;
+  const panel = opts.panel !== false;
+  const modeTag = !translate ? ' background-only' : !panel ? ' no-panel' : '';
+  const version = `/* antigravity-i18n:hook-version ${HOOK_VERSION}${modeTag} */`;
+  const readBgArg = panel ? 'function () { return __agi18nReadBg(fs, path, os, process.env, process.platform, bgCache, __agi18nPresets); }' : 'null';
   if (format === 'esm') {
     return `${HOOK_BEGIN}
 ${version}
@@ -250,7 +260,7 @@ import * as __agi18nUrl from 'node:url';
         : '// 僅背景模式：不載入翻譯 runtime'
     }
     var bgCache = {};
-    __agi18nInstall(app, code, function () { return __agi18nReadBg(fs, path, os, process.env, process.platform, bgCache, __agi18nPresets); });
+    __agi18nInstall(app, code, ${readBgArg});
   } catch (e) {
     console.warn('[antigravity-i18n] runtime hook disabled:', e && e.message);
   }
@@ -276,7 +286,7 @@ ${version}
         : '// 僅背景模式：不載入翻譯 runtime'
     }
     var bgCache = {};
-    __agi18nInstall(require('electron').app, code, function () { return __agi18nReadBg(fs, path, os, process.env, process.platform, bgCache, __agi18nPresets); });
+    __agi18nInstall(require('electron').app, code, ${readBgArg});
   } catch (e) {
     console.warn('[antigravity-i18n] runtime hook disabled:', e && e.message);
   }

@@ -198,7 +198,14 @@ export async function startUiServer(opts: UiServerOptions): Promise<UiServer> {
         case 'POST /api/rules':
           return reply(200, runRules(ctx, await readJson(req)));
         case 'GET /api/shortcut':
-          return reply(200, runShortcut(ctx, 'status', { name: url.searchParams.get('name') ?? undefined, paths: { app: url.searchParams.get('app') ?? undefined } }));
+          return reply(
+            200,
+            runShortcut(ctx, 'status', {
+              name: url.searchParams.get('name') ?? undefined,
+              dir: url.searchParams.get('dir') ?? undefined,
+              paths: { app: url.searchParams.get('app') ?? undefined },
+            }),
+          );
         case 'POST /api/shortcut/install':
           return reply(200, runShortcut(ctx, 'install', await readJson(req)));
         case 'POST /api/shortcut/remove':

@@ -513,4 +513,18 @@ describe('主行程掛鉤：在模擬的 Electron 中實際執行', () => {
     expect(warn.mock.calls.some((c) => String(c[0]).includes('runtime not loaded'))).toBe(true);
     warn.mockRestore();
   });
+
+  it('純翻譯模式（panel: false / --no-panel）：只注入翻譯 runtime，不注入背景與 Ctrl+Alt+B 面板', () => {
+    setPreset(process.env.ANTIGRAVITY_I18N_HOME!, 'aurora', { wsl: null });
+    const entry = makeApp('cjs');
+    fs.writeFileSync(
+      entry,
+      injectHook('"use strict";\nglobalThis.__mainRan = typeof require("electron").app.on;\n', 'cjs', RUNTIME_FILE_NAME, { translate: true, panel: false }),
+    );
+    createRequire(entry)(entry);
+    const { win } = exercise();
+    expect(runtimes(win)).toEqual([script]);
+    expect(panels(win)).toEqual([]);
+    expect(win.injected).toHaveLength(1);
+  });
 });

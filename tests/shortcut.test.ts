@@ -22,6 +22,7 @@ import {
   quotePosixArg,
   quoteWindowsArg,
   removeShortcut,
+  resolveWindowsDesktop,
   selfCommandFor,
   shortcutFileName,
   shortcutStatus,
@@ -534,13 +535,68 @@ describe('控制台：桌面捷徑 API', () => {
         .on('error', reject);
     });
     expect(html).toContain('id="shortcut-card"');
+    expect(html).toContain('id="sc-dir"');
+    expect(html).toContain('id="with-panel"');
     expect(html).toContain('data-act="sc-install"');
     expect(html).toContain('data-act="sc-remove"');
     expect(html).toContain("'/api/shortcut/install'");
     for (const lang of ['zh-TW', 'zh-CN', 'ja', 'ko', 'en'] as const) {
-      for (const k of ['sc.title', 'sc.install', 'sc.remove', 'sc.kind.windows-lnk', 'sc.kind.wsl-lnk', 'sc.kind.macos-command', 'sc.kind.linux-desktop']) {
+      for (const k of ['actions.panel', 'sc.title', 'sc.dir', 'sc.dir.placeholder', 'sc.install', 'sc.remove', 'sc.kind.windows-lnk', 'sc.kind.wsl-lnk', 'sc.kind.macos-command', 'sc.kind.linux-desktop']) {
         expect(UI_TEXT[lang][k], `${lang} ${k}`).toBeTruthy();
       }
     }
+  });
+
+  it('控制台支援自訂 dir（存放資料夾）', async () => {
+    const customDir = path.join(dir, 'custom-shortcuts');
+    fs.mkdirSync(customDir, { recursive: true });
+    const st0 = await request(srv, { path: `/api/shortcut?dir=${encodeURIComponent(customDir)}` });
+    expect(st0.status).toBe(200);
+    expect(st0.json.shortcut).toMatchObject({ exists: false, file: path.join(customDir, LINUX_DESKTOP_FILE) });
+
+    const r = await request(srv, { method: 'POST', path: '/api/shortcut/install', body: { dir: customDir, lang: 'zh-CN' } });
+    expect(r.status).toBe(200);
+    expect(r.json.shortcut).toMatchObject({ exists: true, managed: true, file: path.join(customDir, LINUX_DESKTOP_FILE) });
+    expect(fs.existsSync(path.join(customDir, LINUX_DESKTOP_FILE))).toBe(true);
+  });
+});
+
+describe('Windows / WSL 動態桌面偵測（支援改到 D:\\Desktop 或 OneDrive）', () => {
+  it('Windows：resolveWindowsDesktop 讀取 PowerShell GetFolderPath("Desktop") 並支援 D:\\Desktop', () => {
+    const env: ShortcutEnv = {
+      platform: 'win32',
+      wsl: false,
+      home: 'C:\\Users\\Administrator',
+      env: {},
+      exists: (p) => p === 'D:\\Desktop' || p === 'C:\\Users\\Administrator\\Desktop',
+      self: { exe: 'D:\\Desktop\\antigravity-i18n-win-x64.exe', args: [] },
+      run: () => ({ status: 0, stdout: 'D:\\Desktop\r\n', stderr: '' }),
+    };
+    expect(resolveWindowsDesktop(env)).toBe('D:\\Desktop');
+    const plan = planShortcut({}, { ...env, desktopDir: () => resolveWindowsDesktop(env) });
+    expect(plan.file).toBe('D:\\Desktop\\Antigravity (i18n).lnk');
+  });
+
+  it('WSL：resolveWindowsDesktop 把 D:\\Desktop 轉成 /mnt/d/Desktop，失敗時退回 winHome/Desktop', () => {
+    const env: ShortcutEnv = {
+      platform: 'linux',
+      wsl: true,
+      home: '/home/me',
+      env: { WSL_DISTRO_NAME: 'Ubuntu' },
+      exists: (p) => p === '/mnt/d/Desktop' || p === '/mnt/c/Users/me/Desktop',
+      self: { exe: '/usr/bin/node', args: ['/app/dist/cli.js'] },
+      run: () => ({ status: 0, stdout: 'D:\\Desktop\r\n', stderr: '' }),
+      windowsHome: () => '/mnt/c/Users/me',
+    };
+    expect(resolveWindowsDesktop(env)).toBe('/mnt/d/Desktop');
+    const plan = planShortcut({}, { ...env, desktopDir: () => resolveWindowsDesktop(env) }, '/mnt/c/Users/me/AppData/Local/Programs/Antigravity');
+    expect(plan.file).toBe('/mnt/d/Desktop/Antigravity (i18n).lnk');
+    expect(plan.lnk?.file).toBe('D:\\Desktop\\Antigravity (i18n).lnk');
+
+    // 查詢失敗時安全退回 pickDesktop
+    const failedEnv: ShortcutEnv = { ...env, run: () => ({ status: 1, stdout: '', stderr: 'err' }) };
+    expect(resolveWindowsDesktop(failedEnv)).toBeNull();
+    const fallback = planShortcut({}, { ...failedEnv, desktopDir: () => null }, '/mnt/c/Users/me/AppData/Local/Programs/Antigravity');
+    expect(fallback.file).toBe('/mnt/c/Users/me/Desktop/Antigravity (i18n).lnk');
   });
 });

@@ -50,6 +50,8 @@ export interface PatchContext {
   now?: Date;
   /** asar 目標是否啟用執行期 DOM 注入層（預設 true） */
   runtime?: boolean;
+  /** asar 目標是否掛載背景圖與 Ctrl+Alt+B 面板（預設 true；設為 false 時只套用翻譯） */
+  panel?: boolean;
   /**
    * 其他語系的 runtime 詞庫：一併打包進 runtime，讓介面面板免重整切換五語。
    * 未提供時 runtime 只包含 apply 的語系（dict）。靜態層一律只使用 dict。
@@ -243,9 +245,10 @@ export async function applyTarget(t: DetectedTarget, ctx: PatchContext): Promise
         } else {
           const format = detectModuleFormat(main, pkg);
           const runtimeFile = runtimeEntryPath(main);
+          const panelEnabled = backgroundOnly || ctx.panel !== false;
           const original = (translated.get(main) ?? archiver.readFile(src.from, main)).toString('utf8');
           if (hasHook(original)) warnings.push(`${main} 已含舊的 antigravity-i18n 注入標記，已移除後重新注入。`);
-          translated.set(main, Buffer.from(injectHook(original, format, RUNTIME_FILE_NAME, { translate: !backgroundOnly }), 'utf8'));
+          translated.set(main, Buffer.from(injectHook(original, format, RUNTIME_FILE_NAME, { translate: !backgroundOnly, panel: panelEnabled }), 'utf8'));
           const staticChange = changes.find((c) => c.path === main);
           if (staticChange) staticChange.kind = 'hook';
           else changes.push({ path: main, kind: 'hook', hits: 0 });
@@ -261,7 +264,16 @@ export async function applyTarget(t: DetectedTarget, ctx: PatchContext): Promise
               const at = writeList.findIndex((e) => e.path === main);
               writeList.splice(at + 1, 0, { path: runtimeFile, type: 'file', unpacked: false });
             }
-            runtime = { enabled: true, ...counts, mainEntry: main, runtimeFile, format, translation: true, langs: runtimeLangs(ctx.dict, ctx.lang as Lang, extra) };
+            runtime = {
+              enabled: true,
+              ...counts,
+              mainEntry: main,
+              runtimeFile,
+              format,
+              translation: true,
+              ...(panelEnabled ? {} : { panel: false }),
+              langs: runtimeLangs(ctx.dict, ctx.lang as Lang, extra),
+            };
           }
         }
       }
@@ -412,6 +424,7 @@ export async function applyTarget(t: DetectedTarget, ctx: PatchContext): Promise
             ...(base.runtime.runtimeFile ? { runtimeFile: base.runtime.runtimeFile } : {}),
             hookVersion: HOOK_VERSION,
             translation: base.runtime.translation !== false,
+            ...(base.runtime.panel === false ? { panel: false } : {}),
             ...(base.runtime.langs && base.runtime.langs.length > 1 ? { langs: base.runtime.langs } : {}),
           }
         : undefined,
