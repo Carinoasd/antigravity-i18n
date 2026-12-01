@@ -262,7 +262,7 @@ function pickDesktop(base: string, lib: path.PlatformPath, exists: (p: string) =
 
 /** 絕對路徑原樣使用，相對路徑以目前目錄為基準 */
 function absDir(dir: string, lib: path.PlatformPath): string {
-  return lib.isAbsolute(dir) ? lib.normalize(dir) : lib.resolve(dir);
+  return lib.isAbsolute(dir) || path.isAbsolute(dir) ? lib.normalize(dir) : lib.resolve(dir);
 }
 
 function launchArgs(opts: ShortcutOptions, lib: path.PlatformPath): string[] {

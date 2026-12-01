@@ -549,14 +549,15 @@ describe('控制台：桌面捷徑 API', () => {
 
   it('控制台支援自訂 dir（存放資料夾）', async () => {
     const customDir = path.join(dir, 'custom-shortcuts');
+    const expectedFile = path.posix.join(customDir, LINUX_DESKTOP_FILE);
     fs.mkdirSync(customDir, { recursive: true });
     const st0 = await request(srv, { path: `/api/shortcut?dir=${encodeURIComponent(customDir)}` });
     expect(st0.status).toBe(200);
-    expect(st0.json.shortcut).toMatchObject({ exists: false, file: path.join(customDir, LINUX_DESKTOP_FILE) });
+    expect(st0.json.shortcut).toMatchObject({ exists: false, file: expectedFile });
 
     const r = await request(srv, { method: 'POST', path: '/api/shortcut/install', body: { dir: customDir, lang: 'zh-CN' } });
     expect(r.status).toBe(200);
-    expect(r.json.shortcut).toMatchObject({ exists: true, managed: true, file: path.join(customDir, LINUX_DESKTOP_FILE) });
+    expect(r.json.shortcut).toMatchObject({ exists: true, managed: true, file: expectedFile });
     expect(fs.existsSync(path.join(customDir, LINUX_DESKTOP_FILE))).toBe(true);
   });
 });
