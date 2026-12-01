@@ -33,12 +33,13 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'paths.cli': 'CLI（agy）路徑',
     refresh: '重新整理',
     'actions.title': '一鍵操作',
-    'actions.zhTW': '套用繁體中文＋背景面板',
-    'actions.zhCN': '套用簡體中文＋背景面板',
-    'actions.ja': '套用日文（日本語）＋背景面板',
-    'actions.ko': '套用韓文（한국어）＋背景面板',
+    'actions.zhTW': '套用繁體中文',
+    'actions.zhCN': '套用簡體中文',
+    'actions.ja': '套用日文（日本語）',
+    'actions.ko': '套用韓文（한국어）',
     'actions.none': '只要自訂背景與 Ctrl+Alt+B 面板（維持英文）',
     'actions.restore': '一鍵還原官方原版',
+    'actions.panel': '同時啟用 Ctrl+Alt+B 背景面板（預設不加背景圖）',
     'actions.dryRun': '只預覽（dry-run，不修改任何檔案）',
     'actions.note': '套用前會自動備份並校驗 SHA-256；請先完全關閉 Antigravity。套用後重新開啟 Antigravity 即生效。',
     'rules.title': '零侵入模式：多語系 AI 全域規則',
@@ -109,6 +110,8 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'sc.desc': '從這個捷徑開啟 Antigravity：若官方剛自動更新、覆蓋了在地化，會先自動重新套用再啟動。不常駐任何背景程式（0 MB 記憶體）。',
     'sc.name': '名稱',
     'sc.lang': '語系',
+    'sc.dir': '存放資料夾（選填）',
+    'sc.dir.placeholder': '留空則自動偵測桌面（支援 D:\\Desktop、OneDrive 等）',
     'sc.lang.auto': '沿用上次套用的語系',
     'sc.lang.none': '僅背景模式（維持英文）',
     'sc.install': '建立桌面捷徑',
@@ -136,12 +139,13 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'paths.cli': 'CLI（agy）路径',
     refresh: '刷新',
     'actions.title': '一键操作',
-    'actions.zhTW': '应用繁体中文＋背景面板',
-    'actions.zhCN': '应用简体中文＋背景面板',
-    'actions.ja': '应用日语＋背景面板',
-    'actions.ko': '应用韩语＋背景面板',
+    'actions.zhTW': '应用繁体中文',
+    'actions.zhCN': '应用简体中文',
+    'actions.ja': '应用日语',
+    'actions.ko': '应用韩语',
     'actions.none': '只要自定义背景与 Ctrl+Alt+B 面板（保持英文）',
     'actions.restore': '一键还原官方原版',
+    'actions.panel': '同时启用 Ctrl+Alt+B 背景面板（默认不添加背景图）',
     'actions.dryRun': '只预览（dry-run，不修改任何文件）',
     'actions.note': '应用前会自动备份并校验 SHA-256；请先完全关闭 Antigravity。应用后重新打开 Antigravity 即生效。',
     'rules.title': '零侵入模式：多语言 AI 全局规则',
@@ -212,6 +216,8 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'sc.desc': '从这个快捷方式打开 Antigravity：如果官方刚自动更新、覆盖了本地化，会先自动重新应用再启动。不常驻任何后台程序（0 MB 内存）。',
     'sc.name': '名称',
     'sc.lang': '语言',
+    'sc.dir': '保存目录（可选）',
+    'sc.dir.placeholder': '留空则自动检测桌面（支持 D:\\Desktop、OneDrive 等）',
     'sc.lang.auto': '沿用上次应用的语言',
     'sc.lang.none': '仅背景模式（保持英文）',
     'sc.install': '创建桌面快捷方式',
@@ -239,12 +245,13 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'paths.cli': 'CLI（agy）パス',
     refresh: '更新',
     'actions.title': 'ワンクリック操作',
-    'actions.zhTW': '繁体字中国語＋背景パネルを適用',
-    'actions.zhCN': '簡体字中国語＋背景パネルを適用',
-    'actions.ja': '日本語＋背景パネルを適用',
-    'actions.ko': '韓国語（한국어）＋背景パネルを適用',
+    'actions.zhTW': '繁体字中国語を適用',
+    'actions.zhCN': '簡体字中国語を適用',
+    'actions.ja': '日本語を適用',
+    'actions.ko': '韓国語（한국어）を適用',
     'actions.none': '背景と Ctrl+Alt+B パネルのみ適用（英語のまま）',
     'actions.restore': '公式版へワンクリック復元',
+    'actions.panel': 'Ctrl+Alt+B 背景パネルも有効化（初期状態で背景画像は付きません）',
     'actions.dryRun': 'プレビューのみ（dry-run・ファイル変更なし）',
     'actions.note': '適用前に原本を自動バックアップし SHA-256 で検証します。Antigravity を完全終了してから適用し、再起動してください。',
     'rules.title': '非侵入モード：AI グローバル言語ルール',
@@ -315,6 +322,8 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'sc.desc': 'このショートカットから Antigravity を開くと、公式の自動アップデートでローカライズが上書きされていた場合に自動で再適用してから起動します。常駐プログラムはありません（メモリ使用 0 MB）。',
     'sc.name': '名前',
     'sc.lang': '言語',
+    'sc.dir': '保存先フォルダー（任意）',
+    'sc.dir.placeholder': '空欄ならデスクトップを自動検出（D:\\Desktop や OneDrive にも対応）',
     'sc.lang.auto': '前回適用した言語を使用',
     'sc.lang.none': '背景のみ（英語のまま）',
     'sc.install': 'デスクトップショートカットを作成',
@@ -342,12 +351,13 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'paths.cli': 'CLI (agy) 경로',
     refresh: '새로 고침',
     'actions.title': '원클릭 작업',
-    'actions.zhTW': '중국어 번체 + 배경 패널 적용',
-    'actions.zhCN': '중국어 간체 + 배경 패널 적용',
-    'actions.ja': '일본어 (日本語) + 배경 패널 적용',
-    'actions.ko': '한국어 + 배경 패널 적용',
+    'actions.zhTW': '중국어 번체 적용',
+    'actions.zhCN': '중국어 간체 적용',
+    'actions.ja': '일본어 (日本語) 적용',
+    'actions.ko': '한국어 적용',
     'actions.none': '배경 및 Ctrl+Alt+B 패널만 적용 (영어 유지)',
     'actions.restore': '공식 버전으로 원클릭 복원',
+    'actions.panel': 'Ctrl+Alt+B 배경 패널 함께 활성화 (기본적으로 배경 이미지는 적용되지 않음)',
     'actions.dryRun': '미리보기만 실행 (dry-run, 파일 변경 없음)',
     'actions.note': '적용 전 원본을 자동 백업하고 SHA-256으로 검증합니다. Antigravity를 완전히 종료한 뒤 적용하고 다시 실행하세요.',
     'rules.title': '무침투 모드: AI 전역 언어 규칙',
@@ -418,6 +428,8 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'sc.desc': '이 바로 가기로 Antigravity를 열면, 공식 자동 업데이트로 현지화가 덮어써진 경우 자동으로 다시 적용한 뒤 실행합니다. 상주 프로그램은 없습니다 (메모리 0 MB).',
     'sc.name': '이름',
     'sc.lang': '언어',
+    'sc.dir': '저장 폴더 (선택)',
+    'sc.dir.placeholder': '비워 두면 바탕 화면 자동 감지 (D:\\Desktop, OneDrive 지원)',
     'sc.lang.auto': '마지막으로 적용한 언어 사용',
     'sc.lang.none': '배경만 (영어 유지)',
     'sc.install': '바탕 화면 바로 가기 만들기',
@@ -445,12 +457,13 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'paths.cli': 'CLI (agy) path',
     refresh: 'Refresh',
     'actions.title': 'One-click actions',
-    'actions.zhTW': 'Apply Traditional Chinese + background panel',
-    'actions.zhCN': 'Apply Simplified Chinese + background panel',
-    'actions.ja': 'Apply Japanese (日本語) + background panel',
-    'actions.ko': 'Apply Korean (한국어) + background panel',
+    'actions.zhTW': 'Apply Traditional Chinese',
+    'actions.zhCN': 'Apply Simplified Chinese',
+    'actions.ja': 'Apply Japanese (日本語)',
+    'actions.ko': 'Apply Korean (한국어)',
     'actions.none': 'Background & Ctrl+Alt+B panel only (keep English)',
     'actions.restore': 'Restore the official build',
+    'actions.panel': 'Also enable the Ctrl+Alt+B background panel (no background image is added by default)',
     'actions.dryRun': 'Preview only (dry-run, no files are changed)',
     'actions.note': 'Originals are backed up and SHA-256 verified first. Quit Antigravity completely before applying, then reopen it.',
     'rules.title': 'Zero-touch mode: AI global language rule',
@@ -521,6 +534,8 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'sc.desc': 'Open Antigravity from this shortcut: if an official auto-update has overwritten the localization, it is re-applied automatically before launch. Nothing stays running in the background (0 MB memory).',
     'sc.name': 'Name',
     'sc.lang': 'Language',
+    'sc.dir': 'Folder (optional)',
+    'sc.dir.placeholder': 'Leave blank to auto-detect Desktop (supports D:\\Desktop, OneDrive, etc.)',
     'sc.lang.auto': 'Keep the last applied language',
     'sc.lang.none': 'Background only (keep English)',
     'sc.install': 'Create desktop shortcut',
@@ -620,6 +635,7 @@ const SCRIPT = `
     document.documentElement.lang = lang === 'en' ? 'en' : lang === 'ja' ? 'ja' : lang === 'ko' ? 'ko' : lang === 'zh-CN' ? 'zh-Hans' : 'zh-Hant';
     document.title = t('title');
     document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = t(n.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (n) { n.setAttribute('placeholder', t(n.getAttribute('data-i18n-placeholder'))); });
     document.querySelectorAll('.langs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
     document.querySelectorAll('#presets .preset').forEach(function (b) { b.textContent = presetLabel(b.getAttribute('data-preset'), b.getAttribute('data-label')); });
     if (status) renderStatus(status);
@@ -794,7 +810,10 @@ const SCRIPT = `
   }
 
   function shortcutBody() {
-    return { name: $('sc-name').value.trim(), lang: $('sc-lang').value, paths: { app: $('path-app').value.trim() } };
+    var body = { name: $('sc-name').value.trim(), lang: $('sc-lang').value, paths: { app: $('path-app').value.trim() } };
+    var d = $('sc-dir').value.trim();
+    if (d) body.dir = d;
+    return body;
   }
 
   var shortcutLast = null;
@@ -812,11 +831,13 @@ const SCRIPT = `
 
   function refreshShortcut() {
     var q = 'name=' + encodeURIComponent($('sc-name').value.trim()) + '&app=' + encodeURIComponent($('path-app').value.trim());
+    var d = $('sc-dir').value.trim();
+    if (d) q += '&dir=' + encodeURIComponent(d);
     return api('GET', '/api/shortcut?' + q).then(renderShortcut).catch(function () {});
   }
 
   function applyBody(l) {
-    return { lang: l, target: l === 'none' ? 'app' : 'all', paths: paths(), dryRun: $('dry-run').checked, force: true };
+    return { lang: l, target: l === 'none' ? 'app' : 'all', paths: paths(), dryRun: $('dry-run').checked, force: true, panel: l === 'none' ? true : $('with-panel').checked };
   }
 
   var ACTIONS = {
@@ -944,6 +965,7 @@ export function renderUiHtml(opts: UiHtmlOptions): string {
       <button type="button" data-act="apply-none" data-i18n="actions.none"></button>
       <button type="button" class="danger" data-act="restore" data-i18n="actions.restore"></button>
     </div>
+    <label class="row"><input type="checkbox" id="with-panel" checked> <span data-i18n="actions.panel"></span></label>
     <label class="row"><input type="checkbox" id="dry-run"> <span data-i18n="actions.dryRun"></span></label>
     <p class="note" data-i18n="actions.note"></p>
     <h2 style="margin-top:16px" data-i18n="rules.title"></h2>
@@ -982,6 +1004,9 @@ export function renderUiHtml(opts: UiHtmlOptions): string {
     <div class="row">
       <label class="ctl"><span data-i18n="sc.name"></span><input type="text" id="sc-name" spellcheck="false" maxlength="80" value="Antigravity (i18n)"></label>
       <label class="ctl"><span data-i18n="sc.lang"></span><select id="sc-lang">${opt('', 'sc.lang.auto')}<option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option>${opt('none', 'sc.lang.none')}</select></label>
+    </div>
+    <div class="row">
+      <label class="ctl" style="flex:1"><span data-i18n="sc.dir"></span><input type="text" id="sc-dir" spellcheck="false" data-i18n-placeholder="sc.dir.placeholder"></label>
     </div>
     <div class="row">
       <button type="button" class="primary" data-act="sc-install" data-i18n="sc.install"></button>

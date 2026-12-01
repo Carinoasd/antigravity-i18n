@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defaultPathEnv, isWsl } from '../config/paths.js';
 import type { ApplyLang } from '../types.js';
-import { resolveWindowsHome, wslToWindowsPath } from './background.js';
+import { resolveWindowsHome, windowsToWslPath, wslToWindowsPath } from './background.js';
 import { isStandalone } from './embedded.js';
 import { atomicWrite } from './backup.js';
 import { findWindowsExe, isWslWindowsPath } from './launcher.js';
@@ -158,12 +158,46 @@ export interface ShortcutEnv {
   run: Runner;
   /** WSL：Windows 家目錄（WSL 路徑形式，例如 /mnt/c/Users/me） */
   windowsHome?: () => string | null;
+  /** Windows / WSL：向系統查詢實際的桌面資料夾（支援改過位置的 D:\Desktop、OneDrive 等） */
+  desktopDir?: () => string | null;
+}
+
+/** 固定 PowerShell 腳本：以 UTF-8 輸出系統真實的桌面資料夾（支援使用者把桌面搬到 D:\Desktop 或 OneDrive） */
+export const DESKTOP_QUERY_SCRIPT = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Environment]::GetFolderPath('Desktop')";
+
+/**
+ * 向 Windows 查詢使用者實際的桌面路徑（純函式，透過 env.run 呼叫，方便單元測試）。
+ * - Windows：回傳 Windows 路徑（如 `D:\Desktop`）
+ * - WSL：轉成 WSL 路徑（如 `/mnt/d/Desktop`）
+ * 查詢失敗或路徑不存在時回傳 null，由呼叫端退回 `pickDesktop()`。
+ */
+export function resolveWindowsDesktop(env: Pick<ShortcutEnv, 'platform' | 'wsl' | 'env' | 'exists' | 'run'>): string | null {
+  if (env.platform !== 'win32' && !(env.platform === 'linux' && env.wsl)) return null;
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(DESKTOP_QUERY_SCRIPT, 'utf16le').toString('base64')];
+  let cmd: string;
+  let cwd: string | undefined;
+  if (env.platform === 'win32') {
+    const sysRoot = env.env.SystemRoot || env.env.windir || 'C:\\Windows';
+    const ps = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    cmd = env.exists(ps) ? ps : 'powershell.exe';
+  } else {
+    const ps = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+    cmd = env.exists(ps) ? ps : 'powershell.exe';
+    cwd = env.exists('/mnt/c') ? '/mnt/c' : undefined;
+  }
+  const r = env.run(cmd, args, { env: env.env, cwd });
+  if (r.error || r.status !== 0) return null;
+  const raw = r.stdout.replace(/^\uFEFF/, '').trim().split(/\r?\n/).pop()?.trim() ?? '';
+  if (!/^[A-Za-z]:\\/.test(raw)) return null;
+  if (env.platform === 'win32') return env.exists(raw) ? raw : null;
+  const wslPath = windowsToWslPath(raw);
+  return wslPath && env.exists(wslPath) ? wslPath : null;
 }
 
 /** 目前電腦的捷徑環境；home 預設為目前使用者家目錄 */
 export function defaultShortcutEnv(home?: string, overrides: Partial<ShortcutEnv> = {}): ShortcutEnv {
   const pe = defaultPathEnv();
-  return {
+  const base: ShortcutEnv = {
     platform: pe.platform,
     wsl: isWsl(pe.env, pe.platform),
     home: home ?? pe.home,
@@ -174,6 +208,14 @@ export function defaultShortcutEnv(home?: string, overrides: Partial<ShortcutEnv
     windowsHome: () => resolveWindowsHome(pe),
     ...overrides,
   };
+  if (overrides.desktopDir === undefined) {
+    let cached: string | null | undefined;
+    base.desktopDir = () => {
+      if (cached === undefined) cached = resolveWindowsDesktop(base);
+      return cached;
+    };
+  }
+  return base;
 }
 
 export interface ShortcutOptions {
@@ -220,7 +262,7 @@ function pickDesktop(base: string, lib: path.PlatformPath, exists: (p: string) =
 
 /** 絕對路徑原樣使用，相對路徑以目前目錄為基準 */
 function absDir(dir: string, lib: path.PlatformPath): string {
-  return lib.isAbsolute(dir) ? lib.normalize(dir) : lib.resolve(dir);
+  return lib.isAbsolute(dir) || path.isAbsolute(dir) ? lib.normalize(dir) : lib.resolve(dir);
 }
 
 function launchArgs(opts: ShortcutOptions, lib: path.PlatformPath): string[] {
@@ -248,7 +290,7 @@ export function planShortcut(opts: ShortcutOptions, env: ShortcutEnv, installRoo
 
   if (env.platform === 'win32') {
     const lib = path.win32;
-    const dir = opts.dir ? absDir(opts.dir, lib) : pickDesktop(env.home, lib, env.exists);
+    const dir = opts.dir ? absDir(opts.dir, lib) : (env.desktopDir?.() || pickDesktop(env.home, lib, env.exists));
     const file = lib.join(dir, `${shortcutFileName(name)}.lnk`);
     const argv = [env.self.exe, ...env.self.args, ...launchArgs(opts, lib)];
     const exe = installRoot ? findWindowsExe(installRoot, env.exists) : null;
@@ -275,10 +317,11 @@ export function planShortcut(opts: ShortcutOptions, env: ShortcutEnv, installRoo
       throw new ShortcutError('無法取得 WSL 發行版名稱（WSL_DISTRO_NAME），請在 WSL 終端機中執行');
     }
     const winHome = env.windowsHome?.() ?? null;
-    if (!opts.dir && !winHome) {
+    const detectedDesktop = opts.dir ? null : (env.desktopDir?.() ?? null);
+    if (!opts.dir && !detectedDesktop && !winHome) {
       throw new ShortcutError('找不到 Windows 家目錄；可設定 ANTIGRAVITY_I18N_WIN_HOME=C:\\Users\\<你>，或以 --dir 指定 Windows 桌面（/mnt/c/...）');
     }
-    const dir = opts.dir ? absDir(opts.dir, path.posix) : pickDesktop(winHome!, path.posix, env.exists);
+    const dir = opts.dir ? absDir(opts.dir, path.posix) : (detectedDesktop || pickDesktop(winHome!, path.posix, env.exists));
     const file = path.posix.join(dir, `${shortcutFileName(name)}.lnk`);
     const winFile = wslToWindowsPath(file);
     if (!winFile) throw new ShortcutError(`捷徑必須建立在 Windows 磁碟上（/mnt/<磁碟>/...）：${file}`);

@@ -367,8 +367,9 @@ export async function smartLaunch(opts: LaunchOptions, deps: LaunchDeps): Promis
             toolHome: deps.toolHome,
             force: true,
             toolVersion: deps.toolVersion,
-            // 沿用上次的選擇：以 --no-runtime 套用過的就維持只有靜態層
+            // 沿用上次的選擇：以 --no-runtime / --no-panel 套用過的維持相同模式
             runtime: lang === 'none' || manifest.runtime !== undefined,
+            panel: lang === 'none' || manifest.runtime?.panel !== false,
             runtimeDicts: lang !== 'none' && manifest.runtime !== undefined ? deps.loadRuntimeDicts?.() : undefined,
             archiver: deps.archiver,
           });

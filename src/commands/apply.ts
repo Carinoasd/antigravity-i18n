@@ -13,6 +13,8 @@ export interface ApplyOptions {
   force?: boolean;
   /** commander 的 --no-runtime 會設為 false */
   runtime?: boolean;
+  /** commander 的 --no-panel 會設為 false（只套用翻譯，不掛載背景圖與 Ctrl+Alt+B 面板） */
+  panel?: boolean;
 }
 
 function printTopHits(r: ApplyResult, n = 5): void {
@@ -67,6 +69,9 @@ export async function applyCommand(opts: ApplyOptions): Promise<number> {
   if (lang === 'none' && selector !== 'all' && selector !== 'app') {
     throw new CliError('僅背景模式（--lang none）只適用於 app 目標，請改用 --target app');
   }
+  if (lang === 'none' && opts.panel === false) {
+    throw new CliError('僅背景模式（--lang none）不可同時搭配 --no-panel');
+  }
   const home = getToolHome();
   const toolVersion = readToolVersion();
   const resolved = resolveTargets(ids, opts.path);
@@ -106,6 +111,7 @@ export async function applyCommand(opts: ApplyOptions): Promise<number> {
         force: opts.force,
         toolVersion,
         runtime: opts.runtime !== false,
+        panel: opts.panel !== false,
         // app：四語一併打包進 runtime，介面面板可免重整切換
         runtimeDicts: id === 'app' && lang !== 'none' && opts.runtime !== false ? loadRuntimeDicts(TARGET_MODULES.app) : undefined,
       });

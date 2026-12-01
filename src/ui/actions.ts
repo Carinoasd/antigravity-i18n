@@ -220,6 +220,7 @@ export async function runApply(ctx: ActionContext, body: Record<string, unknown>
   const paths = cleanPaths(body.paths);
   const dryRun = body.dryRun === true;
   const force = body.force === true;
+  const panel = body.panel !== false;
   const detect = detectOf(ctx);
   const results: ApplyItem[] = [];
 
@@ -236,7 +237,7 @@ export async function runApply(ctx: ActionContext, body: Record<string, unknown>
     try {
       const dict = lang === 'none' ? {} : loadDictionary(lang as Lang, TARGET_MODULES[id]);
       const runtimeDicts = id === 'app' && lang !== 'none' ? loadRuntimeDicts(TARGET_MODULES.app) : undefined;
-      const r = await applyTarget(t, { lang, dict, toolHome: ctx.toolHome, dryRun, force, toolVersion: ctx.toolVersion, archiver: ctx.archiver, runtimeDicts });
+      const r = await applyTarget(t, { lang, dict, toolHome: ctx.toolHome, dryRun, force, toolVersion: ctx.toolVersion, archiver: ctx.archiver, runtimeDicts, panel: lang === 'none' ? true : panel });
       results.push({
         id,
         status: r.status,
@@ -397,11 +398,15 @@ function shortcutEnvOf(ctx: ActionContext): ShortcutEnv {
 export function runShortcut(ctx: ActionContext, action: ShortcutAction, body: Record<string, unknown>): ShortcutResponse {
   const name = body.name === undefined || body.name === '' ? undefined : body.name;
   if (name !== undefined && typeof name !== 'string') throw new RequestError('name 必須是字串');
+  const rawDir = body.dir === undefined || body.dir === '' ? undefined : body.dir;
+  if (rawDir !== undefined && typeof rawDir !== 'string') throw new RequestError('dir 必須是字串');
+  const dir = rawDir?.trim() || undefined;
+  if (dir && dir.length > 4096) throw new RequestError('dir 路徑過長');
   const lang = body.lang === undefined || body.lang === '' || body.lang === 'auto' ? undefined : parseApplyLang(body.lang);
   const appPath = cleanPaths(body.paths).app;
   const detect = detectOf(ctx);
   const root = resolveLaunchTarget({ toolHome: ctx.toolHome, detect: (p) => detect('app', p) }, appPath)?.installRoot;
-  const opts = { name, lang, path: appPath, force: body.force === true };
+  const opts = { name, lang, path: appPath, dir, force: body.force === true };
   try {
     const env = shortcutEnvOf(ctx);
     const shortcut =
