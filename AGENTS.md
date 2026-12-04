@@ -83,7 +83,8 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-<平台>-<架構>
     行程名稱取自實際偵測到的執行檔或 `.app`，所有指令經可注入的 `ProcessRunner` 執行，測試絕不可真的結束本機程式。
     `launch --update-locales` 每天最多檢查一次（時間記在 `launch-state.json`）、逾時 3 秒，失敗不得影響啟動。
   - `src/core/scan.ts` 與 `scripts/scan-antigravity.mjs`：維護者用的新版掃描（`npm run scan:antigravity`），全程唯讀。
-    `translateContent()` 的 `onReplace` 只用來觀察實際替換的位置，不可改變替換結果。
+    靜態替換的檔案範圍（`isAsarContent`）與翻譯器必須與 `apply` 相同，詞條數與替換處數才會一致（測試會比對）；
+    `onReplace` 只用來觀察實際替換的位置，不可改變替換結果。
 - **`src/runtime/` 的特殊規則**：這裡的函式會被 `toString()` 序列化，內嵌進主行程掛鉤或注入頁面，因此
   - 必須完全自足：不可引用模組層級變數、import 或其他函式
   - 零依賴，只用瀏覽器內建 API
