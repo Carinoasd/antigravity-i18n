@@ -83,7 +83,9 @@ export function hookHint(home: string): string | null {
               ? '介面面板（Ctrl+Alt+B）沒有桌布收藏夾與輪播、外觀微調與五語即時切換'
               : v < 7
                 ? '介面面板（Ctrl+Alt+B）本身只有繁體中文，沒有五語介面'
-                : '尚未排除 Antigravity v2.37+ 內部非介面協定（agy-mcp-app／agy-browser-stream／agy-favicon）';
+                : v < 8
+                  ? '尚未排除 Antigravity v2.37+ 內部非介面協定（agy-mcp-app／agy-browser-stream／agy-favicon）'
+                  : '不會讀取外置熱詞庫（update-locales 更新的詞彙不會生效）';
   return `App 的主行程掛鉤為舊版（v${v}，目前為 v${info.latest}），${missing}。請重新套用一次：antigravity-i18n apply --lang <語系> --target app --force`;
 }
 

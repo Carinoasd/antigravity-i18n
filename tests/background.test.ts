@@ -990,20 +990,23 @@ describe('bg preset / presets 指令與掛鉤升級提示', () => {
       runtime: { entries: 1, mainEntry: 'dist/main.js', runtimeFile: 'dist/x.js', hookVersion: 2 },
     };
     writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), m);
-    expect(HOOK_VERSION).toBe(8);
-    expect(hookHint(home)).toMatch(/v2.*v8.*bg preset.*--tint.*Ctrl\+Alt\+B.*--force/);
+    expect(HOOK_VERSION).toBe(9);
+    expect(hookHint(home)).toMatch(/v2.*v9.*bg preset.*--tint.*Ctrl\+Alt\+B.*--force/);
     // v4 只缺少「掃描未翻譯英文」工具（以及 v6 的功能）
     writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), { ...m, runtime: { ...m.runtime!, hookVersion: 4 } });
-    expect(hookHint(home)).toMatch(/v4.*v8.*掃描未翻譯英文.*--force/);
+    expect(hookHint(home)).toMatch(/v4.*v9.*掃描未翻譯英文.*--force/);
     // v5 缺少桌布收藏夾、外觀微調與五語即時切換
     writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), { ...m, runtime: { ...m.runtime!, hookVersion: 5 } });
-    expect(hookHint(home)).toMatch(/v5.*v8.*桌布收藏夾.*五語即時切換.*--force/);
+    expect(hookHint(home)).toMatch(/v5.*v9.*桌布收藏夾.*五語即時切換.*--force/);
     // v6 缺少面板自身的五語介面
     writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), { ...m, runtime: { ...m.runtime!, hookVersion: 6 } });
-    expect(hookHint(home)).toMatch(/v6.*v8.*只有繁體中文.*五語介面.*--force/);
+    expect(hookHint(home)).toMatch(/v6.*v9.*只有繁體中文.*五語介面.*--force/);
     // v7 尚未排除 Antigravity v2.37+ 內部非介面協定
     writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), { ...m, runtime: { ...m.runtime!, hookVersion: 7 } });
-    expect(hookHint(home)).toMatch(/v7.*v8.*agy-mcp-app.*--force/);
+    expect(hookHint(home)).toMatch(/v7.*v9.*agy-mcp-app.*--force/);
+    // v8 不會讀取外置熱詞庫
+    writeManifest(manifestPathFor(home, { id: 'app', installRoot: m.installRoot }), { ...m, runtime: { ...m.runtime!, hookVersion: 8 } });
+    expect(hookHint(home)).toMatch(/v8.*v9.*外置熱詞庫.*update-locales.*--force/);
   });
 });
 

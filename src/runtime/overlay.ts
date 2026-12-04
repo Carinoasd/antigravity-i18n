@@ -8,6 +8,10 @@
  * 詞庫為多語系共享 key 的精簡結構（{@link RuntimePack}）：同一份 key 陣列，各語系一個等長的
  * 譯文陣列。執行時只把**目前語系**編譯成查詢表，切換語系時才重新編譯，舊表即可回收。
  *
+ * 外置熱詞庫（掛鉤 v9）：掛鉤讀到有效的 `runtime-pack.json` 時，會在本腳本前面先設定
+ * `globalThis.__ANTIGRAVITY_I18N_EXTERNAL_PACK__`。overlay 一開始就取出並刪除它，再逐條合併：
+ * 外置譯文覆蓋內建，外置沒有的 key 沿用內建；格式不符的語系或條目直接略過。
+ *
  * 五語免重整切換：第一次替換文字或屬性時，以 `WeakMap` 記住英文原文（節點被移除後自動回收，
  * 不會洩漏記憶體）。`setLang()` 會先把整份文件還原成英文原文，再以目標語系重新翻譯；
  * `'en'` 則停止翻譯並維持原文。
@@ -42,6 +46,8 @@ export interface OverlayHandle {
   version: string;
   /** 目前語系的詞庫條數（含佔位符樣式） */
   readonly entries: number;
+  /** 合併進來的外置熱詞庫條數（沒有外置詞庫時為 0） */
+  readonly external: number;
   /** 可切換的語系（詞庫中有譯文的語系，最後一個一定是 `'en'`） */
   readonly availableLangs: string[];
   /** 以目前（或最近一次啟用的）語系翻譯單一字串；沒有對應時回傳 null */
@@ -68,6 +74,16 @@ export const I18N_LANG_BASE_KEY = 'antigravity-i18n:lang-base';
 export function antigravityI18nOverlay(data: RuntimePack | Record<string, string>, options: OverlayOptions): void {
   const MARK = '__ANTIGRAVITY_I18N__';
   const g = globalThis as unknown as Record<string, unknown> & { document?: Document; MutationObserver?: typeof MutationObserver; localStorage?: Storage };
+  // 外置熱詞庫：不論是否重複注入都先取出並刪除全域變數，避免整份詞庫常駐在頁面
+  const EXT_KEY = '__ANTIGRAVITY_I18N_EXTERNAL_PACK__';
+  const ext = g[EXT_KEY];
+  if (ext !== undefined) {
+    try {
+      delete g[EXT_KEY];
+    } catch {
+      g[EXT_KEY] = undefined;
+    }
+  }
   // 防止重複注入（同一個 document 只會安裝一次）
   if (g[MARK]) return;
   const doc = g.document;
@@ -121,6 +137,48 @@ export function antigravityI18nOverlay(data: RuntimePack | Record<string, string
     const d = (data ?? {}) as Record<string, string>;
     const keys = Object.keys(d);
     pack = { keys, langs: { [options.lang]: keys.map((k) => d[k] ?? null) } };
+  }
+  // 外置熱詞庫逐條覆蓋內建譯文；外置沒有的 key 沿用內建（工具升級後外置詞庫較舊，新詞條也不會消失）
+  let externalKeys = 0;
+  const e = ext as { keys?: unknown; langs?: unknown } | null | undefined;
+  if (e && Array.isArray(e.keys) && e.langs && typeof e.langs === 'object') {
+    const eKeys = e.keys as unknown[];
+    const keys = pack.keys.slice();
+    const index = new Map<string, number>();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (typeof k === 'string') index.set(k, i);
+    }
+    const langs: Record<string, (string | null)[]> = {};
+    for (const l of Object.keys(pack.langs)) langs[l] = (pack.langs[l] ?? []).slice();
+    const used = new Set<number>();
+    const eLangs = e.langs as Record<string, unknown>;
+    for (const l of Object.keys(eLangs)) {
+      const vals = eLangs[l];
+      if (!Array.isArray(vals) || vals.length !== eKeys.length) continue;
+      const target = langs[l] ?? (langs[l] = []);
+      for (let i = 0; i < eKeys.length; i++) {
+        const k = eKeys[i];
+        const v: unknown = vals[i];
+        if (typeof k !== 'string' || k === '' || typeof v !== 'string' || v === '') continue;
+        let idx = index.get(k);
+        if (idx === undefined) {
+          idx = keys.length;
+          keys.push(k);
+          index.set(k, idx);
+        }
+        target[idx] = v;
+        used.add(idx);
+      }
+    }
+    // 補齊各語系陣列（新加入的 key 在其他語系為 null）
+    for (const l of Object.keys(langs)) {
+      const arr = langs[l] ?? [];
+      for (let i = 0; i < keys.length; i++) if (typeof arr[i] !== 'string') arr[i] = null;
+      langs[l] = arr;
+    }
+    pack = { keys, langs };
+    externalKeys = used.size;
   }
   const hasValues = (l: string): boolean => {
     const vals = pack.langs[l];
@@ -404,6 +462,9 @@ export function antigravityI18nOverlay(data: RuntimePack | Record<string, string
     version: options.version,
     get entries(): number {
       return exact.size + patterns.length;
+    },
+    get external(): number {
+      return externalKeys;
     },
     get availableLangs(): string[] {
       return [...available, 'en'];
