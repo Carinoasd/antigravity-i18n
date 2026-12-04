@@ -304,5 +304,16 @@
   "Select Sidebar Item 6": "サイドバー項目 6 を選択",
   "Select Sidebar Item 7": "サイドバー項目 7 を選択",
   "Select Sidebar Item 8": "サイドバー項目 8 を選択",
-  "Select Sidebar Item 9": "サイドバー項目 9 を選択"
+  "Select Sidebar Item 9": "サイドバー項目 9 を選択",
+  "Personal Agents": "個人エージェント",
+  "Team Agents": "チームエージェント",
+  "Add Skill": "スキルを追加",
+  "Replace Skill": "スキルを置換",
+  "Instructions and tools": "指示とツール",
+  "Same conversation each run": "毎回同じ会話で実行",
+  "New conversation each run": "毎回新しい会話で実行",
+  "Change conversation": "会話を変更",
+  "Live browser": "ライブブラウザー",
+  "Update required": "アップデートが必要",
+  "Not responding": "応答なし"
 }

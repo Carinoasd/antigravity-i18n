@@ -238,5 +238,21 @@
   "Failed to continue": "계속하지 못했습니다",
   "Failed to export artifact": "아티팩트를 내보내지 못했습니다",
   "Uploaded to Google Drive": "Google 드라이브에 업로드됨",
-  "Invalid Media": "잘못된 미디어"
+  "Invalid Media": "잘못된 미디어",
+  "Queued for delivery to the agent": "에이전트 전달 대기열에 추가됨",
+  "Delivered to agent": "에이전트에 전달됨",
+  "Voice dictation error": "음성 받아쓰기 오류",
+  "Misheard me": "잘못 알아들음",
+  "Made things up": "내용을 지어냄",
+  "Too wordy": "너무 장황함",
+  "Too slow": "너무 느림",
+  "Didn't do it": "수행하지 않음",
+  "Call dropped": "통화가 끊어짐",
+  "Cut me off": "말을 끊음",
+  "Got it done": "잘 완료됨",
+  "Clear answers": "명확한 답변",
+  "Understood me": "정확히 이해함",
+  "Accurate": "정확함",
+  "Natural voice": "자연스러운 음성",
+  "Fast replies": "빠른 응답"
 }

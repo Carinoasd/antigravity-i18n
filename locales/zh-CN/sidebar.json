@@ -304,5 +304,16 @@
   "Select Sidebar Item 6": "选择侧边栏项 6",
   "Select Sidebar Item 7": "选择侧边栏项 7",
   "Select Sidebar Item 8": "选择侧边栏项 8",
-  "Select Sidebar Item 9": "选择侧边栏项 9"
+  "Select Sidebar Item 9": "选择侧边栏项 9",
+  "Personal Agents": "个人代理",
+  "Team Agents": "团队代理",
+  "Add Skill": "添加技能",
+  "Replace Skill": "替换技能",
+  "Instructions and tools": "指令与工具",
+  "Same conversation each run": "每次运行使用同一对话",
+  "New conversation each run": "每次运行新建对话",
+  "Change conversation": "更改对话",
+  "Live browser": "实时浏览器",
+  "Update required": "需要更新",
+  "Not responding": "无响应"
 }

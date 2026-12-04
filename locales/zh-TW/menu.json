@@ -96,5 +96,8 @@
   "Don't Allow": "不允許",
   "Microphone access": "麥克風存取權",
   "Try again": "再試一次",
-  "Refresh": "重新整理"
+  "Refresh": "重新整理",
+  "Review in Hub": "在 Hub 中審查",
+  "Deny && Stop": "拒絕並停止",
+  "Stop all agents": "停止所有代理"
 }
