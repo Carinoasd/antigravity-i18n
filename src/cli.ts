@@ -17,6 +17,7 @@ import { rulesCommand } from './commands/rules.js';
 import { shortcutCommand } from './commands/shortcut.js';
 import { statusCommand } from './commands/status.js';
 import { launchInteractive, shouldLaunchUi, uiCommand } from './commands/ui.js';
+import { updateLocalesCommand } from './commands/update-locales.js';
 import { validateCommand } from './commands/validate.js';
 import { LocaleError, readToolVersion } from './core/locales.js';
 
@@ -195,6 +196,31 @@ program
   .option('--port <n>', '監聽的埠號；0 表示自動挑選可用埠', '0')
   .option('--no-open', '不要自動開啟瀏覽器，只顯示網址')
   .action(async (opts) => run(() => uiCommand(opts)));
+
+program
+  .command('update-locales')
+  .description('下載最新詞庫成為外置熱詞庫：App 的介面翻譯免升版、免重新套用 app.asar、免關閉 Antigravity 即可更新')
+  .option('-s, --source <urlOrDir>', '詞庫來源：https 網址（指向 locales/ 目錄）或本機 locales 目錄（預設為 GitHub main 最新 commit）')
+  .option('--clear', '移除外置熱詞庫，改回 app.asar 內建詞庫')
+  .addHelpText(
+    'after',
+    `
+說明：
+  1. 預設先取得 GitHub Carinoasd/antigravity-i18n main 的最新 commit，再下載同一個 commit 的 App 詞庫
+  2. 以與 CI 相同的規則驗證（key 一致、佔位符、保護詞、繁簡用語），全部通過才寫入
+     ~/.antigravity-i18n/runtime-pack.json（遵守 ANTIGRAVITY_I18N_HOME；WSL 另外同步到 Windows 家目錄）
+  3. App 主行程掛鉤 v9 每次載入視窗時讀取它，逐條覆蓋內建譯文；檔案無效時自動退回內建詞庫
+  外置詞庫只影響執行期翻譯；原生選單、對話框等靜態字串仍以 app.asar 內建詞庫為準
+
+範例：
+  $ antigravity-i18n update-locales
+  $ antigravity-i18n update-locales --source https://raw.githubusercontent.com/<帳號>/antigravity-i18n/<分支>/locales
+  $ antigravity-i18n update-locales --source ./locales
+  $ antigravity-i18n update-locales --clear
+
+啟動時自動更新（每天最多一次）：antigravity-i18n launch --update-locales`,
+  )
+  .action(async (opts) => run(() => updateLocalesCommand(opts)));
 
 program
   .command('validate')
