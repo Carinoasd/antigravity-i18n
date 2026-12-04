@@ -132,7 +132,7 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-<平台>-<架構>
 - 佔位符（`{name}`、`%s`、`%d`）的種類與數量必須與原文一致。
 - 保護詞（`locales/protected-terms.json`：`/plan`、`/swarm`、MCP、Git、SSH、Diff、Worktree、Agent 等）原樣保留。
 - 繁體不可混入簡體字，簡體不可混入繁體字；`validate` 會檢查，規則在 `src/core/locales.ts` 的 `TERMINOLOGY_RULES`。
-- 跨模組的同名 key 譯文必須一致。
+- 會合併進同一目標（`TARGET_MODULES`）的模組，同名 key 譯文必須一致；不同目標的模組可依各自介面翻譯（例如 App `settings.json` 的 `Usage` 是用量，`agy` `cli.json` 的 `Usage` 是用法）。
 - 不要編造介面字串：新增 key 時說明它出現在哪個畫面。
 
 ## 分支與協作原則

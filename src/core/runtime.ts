@@ -34,8 +34,9 @@ export const RUNTIME_MARKER = '/* antigravity-i18n:runtime */';
  * - 5：面板新增「掃描未翻譯英文」（複製 JSON、前往 GitHub 回報）
  * - 6：桌布收藏夾與自動輪播、外觀微調（CJK 字型、毛玻璃）、四語 runtime 與面板內五語即時切換
  * - 7：面板自身五語系化（文案表以 panelCfg.i18n 傳入，跟隨顯示語系或瀏覽器語系）
+ * - 8：排除 Antigravity v2.37+ 內部非介面協定（agy-mcp-app、agy-browser-stream、agy-favicon），避免誤注入隱藏視窗與 MCP App
  */
-export const HOOK_VERSION = 7;
+export const HOOK_VERSION = 8;
 
 /** 介面面板選圖的大小上限（與 CLI 相同） */
 export const PANEL_MAX_BYTES = 10 * 1024 * 1024;
@@ -145,7 +146,8 @@ export function runtimeLangs(dict: Dictionary, lang: Lang, extra: RuntimeDicts =
  * - 允許：`file:`、App 自訂的內部 scheme（如 `app:`、`antigravity:`），以及本機的
  *   `http:` / `https:`（`localhost`、`127.0.0.1`、`[::1]`）
  * - 略過：外部 `http:` / `https:` 網站（例如內建瀏覽器開啟的網頁）、`devtools:`、
- *   `chrome:`、`chrome-extension:`、`chrome-error:`、`about:`、`view-source:`、`data:`
+ *   `chrome:`、`chrome-extension:`、`chrome-error:`、`about:`、`view-source:`、`data:`、
+ *   以及 Antigravity 的內部非介面協定（`agy-browser-stream:`、`agy-mcp-app:`、`agy-favicon:`）
  * - `blob:` 依其來源網址判斷；無法解析的網址一律略過
  *
  * ⚠️ 此函式會以 `toString()` 內嵌進主行程掛鉤，必須完全自足。
@@ -155,7 +157,21 @@ export function isInternalUrl(url: string): boolean {
   const m = /^([a-z][a-z0-9+.-]*):/i.exec(url);
   if (!m || !m[1]) return false;
   const scheme = m[1].toLowerCase();
-  if (['devtools', 'chrome', 'chrome-extension', 'chrome-error', 'about', 'view-source', 'data', 'javascript'].includes(scheme)) {
+  if (
+    [
+      'devtools',
+      'chrome',
+      'chrome-extension',
+      'chrome-error',
+      'about',
+      'view-source',
+      'data',
+      'javascript',
+      'agy-browser-stream',
+      'agy-mcp-app',
+      'agy-favicon',
+    ].includes(scheme)
+  ) {
     return false;
   }
   if (scheme === 'blob') return isInternalUrl(url.slice(m[0].length));

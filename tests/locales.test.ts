@@ -87,6 +87,13 @@ describe('內建詞庫', () => {
       }
     }
   });
+
+  it('不同目標各自翻譯同名 key：App 模型選單的 Usage 是用量，agy 說明的 Usage 是用法', () => {
+    const usage = (mods: (typeof TARGET_MODULES)['app']): string[] =>
+      LANGS.map((l) => loadDictionary(l, mods, dir)['Usage'] ?? '');
+    expect(usage(TARGET_MODULES.app)).toEqual(['用量', '用量', '使用量', '사용량']);
+    expect(usage(TARGET_MODULES.cli)).toEqual(['用法', '用法', '使い方', '사용법']);
+  });
 });
 
 describe('工具函式', () => {
@@ -185,10 +192,35 @@ describe('validateLocales 能抓出錯誤', () => {
     expect(errs.some((m) => m.includes('繁體字'))).toBe(true);
   });
 
-  it('跨模組同名 key 譯文不一致', () => {
+  it('跨模組同名 key 譯文不一致（chat 與 menu 同屬 app 目標）', () => {
     fixture();
     patch('zh-TW', 'menu', (d) => (d['Copy'] = '拷貝'));
     expect(errors().some((m) => m.includes('同名 key 譯文不一致'))).toBe(true);
+  });
+
+  it('cli 目標同樣檢查：cli 與 chat 的同名 key 必須一致', () => {
+    fixture();
+    patch('zh-TW', 'cli', (d) => (d['Cross Module Probe'] = '甲'));
+    patch('zh-TW', 'chat', (d) => (d['Cross Module Probe'] = '乙'));
+    const errs = errors().filter((m) => m.includes('同名 key 譯文不一致'));
+    expect(errs).toEqual(['與 cli.json 的同名 key 譯文不一致（「甲」 vs 「乙」）']);
+  });
+
+  it('同一對模組同時屬於多個目標時，同一組衝突只回報一次', () => {
+    fixture();
+    // settings 與 chat 同時會合併進 app 與 ide
+    patch('zh-TW', 'settings', (d) => (d['Shared Module Probe'] = '甲'));
+    patch('zh-TW', 'chat', (d) => (d['Shared Module Probe'] = '乙'));
+    const errs = errors().filter((m) => m.includes('同名 key 譯文不一致'));
+    expect(errs).toEqual(['與 settings.json 的同名 key 譯文不一致（「甲」 vs 「乙」）']);
+  });
+
+  it('不會合併進同一目標的模組，同名 key 可各自翻譯', () => {
+    fixture();
+    // menu 只屬於 app、ide 只屬於 ide；settings 屬於 app／ide、cli 只屬於 cli
+    patch('zh-TW', 'menu', (d) => (d['Edit'] = '編修'));
+    patch('zh-TW', 'cli', (d) => (d['Options'] = '可用選項'));
+    expect(validateLocales(dir).issues).toEqual([]);
   });
 
   it('跨模組同名 key 譯文相同時不報錯也不警告', () => {
