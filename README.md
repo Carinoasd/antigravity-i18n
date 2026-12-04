@@ -377,7 +377,7 @@ antigravity-i18n bg set ~/Pictures/wallpaper.jpg --tint none   # 移除遮罩
 - 略過純數字／符號、網址、Email、檔案路徑、快捷鍵、超過 120 字元的長段落，以及已含中日韓文字的字串
 - 「**複製 JSON**」輸出 `{ "Original Text": "" }` 格式（可直接貼進詞庫補上譯文）；「**前往 GitHub 回報**」開啟缺少翻譯的 issue 範本
 
-前置條件：背景圖與面板由主行程掛鉤載入，需要先執行過一次 `apply --target app`（預設會啟用執行期注入層）。在舊版本工具套用過的 App，請以 `apply --target app --force` 重新套用一次以更新掛鉤（目前為 v7：v2 支援圖片，v3 加上預設與遮罩，v4 加上介面內背景面板，v5 加上未翻譯掃描，v6 加上桌布收藏夾與輪播、外觀微調與五語即時切換，v7 讓面板本身支援五語）；`bg status` 與 `status` 會提示目前狀態，透過 `launch` 啟動時也會自動升級。
+前置條件：背景圖與面板由主行程掛鉤載入，需要先執行過一次 `apply --target app`（預設會啟用執行期注入層）。在舊版本工具套用過的 App，請以 `apply --target app --force` 重新套用一次以更新掛鉤（目前為 v8：v2 支援圖片，v3 加上預設與遮罩，v4 加上介面內背景面板，v5 加上未翻譯掃描，v6 加上桌布收藏夾與輪播、外觀微調與五語即時切換，v7 讓面板本身支援五語，v8 排除 Antigravity v2.37+ 內部非介面協定）；`bg status` 與 `status` 會提示目前狀態，透過 `launch` 啟動時也會自動升級。
 
 **WSL**：Windows 版 Antigravity 讀的是 Windows 家目錄下的 `C:\Users\<你>\.antigravity-i18n\background.json`。在 WSL 中執行 `bg` 指令時會：
 

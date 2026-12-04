@@ -269,6 +269,11 @@ describe('isInternalUrl：只注入 App 內部頁面', () => {
     'view-source:file:///x.html',
     'data:text/html,<b>Settings</b>',
     'javascript:alert(1)',
+    'agy-browser-stream://capture/',
+    'agy-mcp-app://h-1234/',
+    'agy-mcp-app://a-5678/',
+    'agy-favicon://token/',
+    'blob:agy-mcp-app://h-1234/uuid',
     'blob:https://example.com/uuid',
     '',
     'not a url',
@@ -377,6 +382,9 @@ describe('主行程掛鉤：在模擬的 Electron 中實際執行', () => {
       ['app://-/index.html', true],
       ['chrome-error://chromewebdata/', false],
       ['about:blank', false],
+      ['agy-browser-stream://capture/', false],
+      ['agy-mcp-app://h-1234/', false],
+      ['agy-favicon://tok/', false],
     ];
     for (const [url, expected] of cases) {
       // 內建瀏覽器的 WebContentsView 也是 browserView 類型
@@ -402,8 +410,8 @@ describe('主行程掛鉤：在模擬的 Electron 中實際執行', () => {
     expect(panels(wc)).toHaveLength(2);
   });
 
-  it('掛鉤 v7 內嵌完整的預設表、背景面板與面板的五語文案表', () => {
-    expect(HOOK_VERSION).toBe(7);
+  it('掛鉤 v8 內嵌完整的預設表、背景面板與面板的五語文案表', () => {
+    expect(HOOK_VERSION).toBe(8);
     for (const format of ['cjs', 'esm'] as const) {
       const hook = buildHook(format);
       expect(hook).toContain(`/* antigravity-i18n:hook-version ${HOOK_VERSION} */`);
