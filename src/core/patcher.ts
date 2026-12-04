@@ -103,7 +103,8 @@ interface PlannedWrite {
   fromFile?: string;
 }
 
-function isAsarContent(p: string): boolean {
+/** app.asar 內會套用靜態翻譯的檔案（新版掃描共用同一份規則） */
+export function isAsarContent(p: string): boolean {
   const parts = p.split('/');
   // 第三方套件與測試用的 mock（例如 dist/__mocks__/electron.js）不翻譯
   if (parts.includes('node_modules') || parts.includes('__mocks__')) return false;

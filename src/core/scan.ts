@@ -5,8 +5,9 @@ import { detectTarget } from '../config/paths.js';
 import { TARGET_MODULES, type Dictionary, type Lang } from '../types.js';
 import { electronAsarArchiver, type AsarArchiver } from './asar.js';
 import { loadDictionary, loadModule, defaultLocalesDir } from './locales.js';
+import { isAsarContent } from './patcher.js';
 import { isInternalUrl } from './runtime.js';
-import { translateContent } from './translator.js';
+import { Translator } from './translator.js';
 
 /**
  * 新版掃描（維護者工具，`npm run scan:antigravity`）：Antigravity 升級後一次完成
@@ -14,7 +15,7 @@ import { translateContent } from './translator.js';
  * 1. 版本：讀取 app.asar 內 package.json 與安裝目錄的 Electron 版本
  * 2. 掛鉤相容性：找出主行程的自訂協定（registerSchemesAsPrivileged、protocol.handle、loadURL 與協定常數），
  *    對照 isInternalUrl()：會被注入翻譯 runtime 與面板的自訂協定標為「需確認」
- * 3. 靜態替換安全檢查：以 translateContent() 試跑 app.asar 的 JS，列出命中與上下文，
+ * 3. 靜態替換安全檢查：以與 apply 相同的檔案範圍與翻譯器試跑 app.asar，列出命中與上下文，
  *    標出位於比較式、case、物件 key 等可能是程式邏輯的位置
  * 4. Hub 前端：從 `resources/bin/language_server*` 內嵌的 ZIP 抽出 main.js（解析 EOCD + node:zlib），
  *    取出介面文字位置的字串，與現有詞庫比較，列出新增候選與已不存在的 key
@@ -239,33 +240,36 @@ export function isSuspiciousContext(before: string, after: string): boolean {
   );
 }
 
-/** 以 translateContent() 試跑每個 JS 檔，列出實際替換的位置與上下文（不寫入任何檔案） */
-export function staticHits(files: Record<string, string>, dict: Dictionary): { totalHits: number; hits: StaticHit[] } {
+/**
+ * 以與 apply 相同的翻譯器試跑每個檔案，列出實際替換的位置與上下文（不寫入任何檔案）。
+ * 次數取自翻譯結果，與 apply 的統計一致；`keys` 是不重複的詞條數。上下文只在程式碼模式記錄。
+ */
+export function staticHits(files: Record<string, string>, dict: Dictionary): { totalHits: number; keys: number; hits: StaticHit[] } {
+  const translator = new Translator(dict);
   let totalHits = 0;
+  const keys = new Set<string>();
   const hits: StaticHit[] = [];
   for (const [file, text] of Object.entries(files)) {
-    const byKey = new Map<string, StaticHit>();
-    translateContent(text, dict, {
+    const contexts = new Map<string, StaticHit['contexts']>();
+    const r = translator.translate(text, {
       filename: file,
       onReplace: (key, offset, literal) => {
-        totalHits++;
-        let h = byKey.get(key);
-        if (!h) {
-          h = { key, file, count: 0, contexts: [] };
-          byKey.set(key, h);
-          hits.push(h);
-        }
-        h.count++;
-        if (h.contexts.length < 3) {
-          const before = text.slice(Math.max(0, offset - 30), offset);
-          const after = text.slice(offset + literal.length, offset + literal.length + 10);
-          h.contexts.push({ snippet: snippetAt(text, offset + literal.length / 2, 60), suspicious: isSuspiciousContext(before, after) });
-        }
+        let list = contexts.get(key);
+        if (!list) contexts.set(key, (list = []));
+        if (list.length >= 3) return;
+        const before = text.slice(Math.max(0, offset - 30), offset);
+        const after = text.slice(offset + literal.length, offset + literal.length + 10);
+        list.push({ snippet: snippetAt(text, offset + literal.length / 2, 60), suspicious: isSuspiciousContext(before, after) });
       },
     });
+    totalHits += r.totalHits;
+    for (const [key, count] of Object.entries(r.hits)) {
+      keys.add(key);
+      hits.push({ key, file, count, contexts: contexts.get(key) ?? [] });
+    }
   }
   hits.sort((a, b) => Number(b.contexts.some((c) => c.suspicious)) - Number(a.contexts.some((c) => c.suspicious)) || b.count - a.count);
-  return { totalHits, hits };
+  return { totalHits, keys: keys.size, hits };
 }
 
 // ── Hub 前端字串 ──────────────────────────────────────────
@@ -375,7 +379,7 @@ export interface ScanReport {
   generatedAt: string;
   app: { installRoot: string; asar: string; version?: string; electron?: string };
   hook: { schemes: SchemeFinding[]; windows: WindowFinding[] };
-  static: { lang: Lang; totalHits: number; hits: StaticHit[] };
+  static: { lang: Lang; totalHits: number; keys: number; hits: StaticHit[] };
   hub: (HubComparison & { languageServer: string; bundle: string; bytes: number }) | { error: string };
   /** 詞庫沒有的 Hub 字串：可直接貼進詞庫補上譯文的範本 */
   todo: Record<string, string>;
@@ -396,6 +400,8 @@ export function runScan(opts: ScanOptions = {}): ScanReport {
   const lang = opts.lang ?? 'zh-TW';
   const localesDir = opts.localesDir ?? defaultLocalesDir();
 
+  // 與 apply 的靜態層相同的檔案範圍（排除 node_modules、__mocks__），命中數才會一致
+  const content: Record<string, string> = {};
   const js: Record<string, string> = {};
   let version: string | undefined;
   for (const e of archiver.list(asarPath)) {
@@ -406,8 +412,10 @@ export function runScan(opts: ScanOptions = {}): ScanReport {
       } catch {
         version = undefined;
       }
-    } else if (/\.(?:c|m)?js$/.test(e.path) && !e.path.startsWith('node_modules/')) {
-      js[e.path] = archiver.readFile(asarPath, e.path).toString('utf8');
+    } else if (isAsarContent(e.path)) {
+      const text = archiver.readFile(asarPath, e.path).toString('utf8');
+      content[e.path] = text;
+      if (/\.(?:c|m)?js$/.test(e.path)) js[e.path] = text;
     }
   }
   const resourcesDir = path.dirname(asarPath);
@@ -423,7 +431,7 @@ export function runScan(opts: ScanOptions = {}): ScanReport {
 
   const dict = loadDictionary(lang, TARGET_MODULES.app, localesDir);
   const hook = findSchemes(js);
-  const stat = staticHits(js, dict);
+  const stat = staticHits(content, dict);
 
   let hub: ScanReport['hub'];
   const todo: Record<string, string> = {};
@@ -446,7 +454,7 @@ export function runScan(opts: ScanOptions = {}): ScanReport {
     generatedAt: new Date().toISOString(),
     app: { installRoot: target.installRoot, asar: asarPath, version, electron },
     hook,
-    static: { lang, totalHits: stat.totalHits, hits: stat.hits },
+    static: { lang, totalHits: stat.totalHits, keys: stat.keys, hits: stat.hits },
     hub,
     todo,
   };
@@ -470,7 +478,7 @@ export function formatScanReport(r: ScanReport, limit = 15): string {
   }
   lines.push('');
   const suspicious = r.static.hits.filter((h) => h.contexts.some((c) => c.suspicious));
-  lines.push(`■ 靜態替換（${r.static.lang}）：${r.static.hits.length} 個詞條、${r.static.totalHits} 處，可疑位置 ${suspicious.length} 個`);
+  lines.push(`■ 靜態替換（${r.static.lang}）：${r.static.keys} 個詞條、${r.static.totalHits} 處，可疑位置 ${suspicious.length} 個`);
   for (const h of suspicious.slice(0, limit)) {
     const c = h.contexts.find((x) => x.suspicious);
     lines.push(`  ⚠ ${JSON.stringify(h.key)} @ ${h.file}：${c?.snippet ?? ''}`);

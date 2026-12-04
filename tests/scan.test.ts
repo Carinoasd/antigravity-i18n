@@ -16,7 +16,11 @@ import {
   runScan,
   staticHits,
 } from '../src/core/scan.js';
+import { detectTarget } from '../src/config/paths.js';
+import { loadDictionary } from '../src/core/locales.js';
+import { applyTarget } from '../src/core/patcher.js';
 import { translateContent } from '../src/core/translator.js';
+import { TARGET_MODULES } from '../src/types.js';
 import { packAsar, rm, tmpDir, write } from './helpers.js';
 
 /** 依 ZIP 規格組出最小的封存（本地標頭 + 中央目錄 + EOCD），不檢查 CRC */
@@ -145,11 +149,16 @@ describe('靜態替換安全檢查', () => {
     expect(text.slice(seen[1]![1]).startsWith('"Settings"};')).toBe(true);
 
     const r = staticHits({ 'dist/a.js': text }, dict);
-    expect(r.totalHits).toBe(2);
+    expect(r).toMatchObject({ totalHits: 2, keys: 2 });
     const settings = r.hits.find((h) => h.key === 'Settings')!;
     expect(settings.count).toBe(1);
     expect(settings.contexts[0]!.suspicious).toBe(false);
     expect(settings.contexts[0]!.snippet).toContain('title:"Settings"');
+
+    // 同一詞條出現在多個檔案只算一個詞條；JSON 依翻譯結果計數（沒有上下文）
+    const multi = staticHits({ 'dist/a.js': text, 'dist/b.json': JSON.stringify({ title: 'Settings' }) }, dict);
+    expect(multi).toMatchObject({ totalHits: 3, keys: 2 });
+    expect(multi.hits.find((h) => h.file === 'dist/b.json')).toMatchObject({ key: 'Settings', count: 1, contexts: [] });
   });
 });
 
@@ -199,6 +208,10 @@ describe('runScan：對模擬的 App 唯讀掃描', () => {
         'const menu = [{ label: "Check for Updates" }];',
       ].join('\n'),
     );
+    write(path.join(src, 'dist', 'menu.js'), 'Menu.buildFromTemplate([{ label: "Check for Updates" }]);');
+    write(path.join(src, 'dist', 'loading.html'), '<p>Check for Updates</p>');
+    // apply 不翻譯測試用 mock，掃描也不列入（靜態替換與建立視窗都不算）
+    write(path.join(src, 'dist', '__mocks__', 'electron.js'), 'module.exports = { menu: { label: "Check for Updates" }, w: new electron.BrowserWindow({}) };');
     const root = path.join(dir, 'Antigravity');
     write(path.join(root, process.platform === 'win32' ? 'Antigravity.exe' : 'antigravity'), '#!/bin/sh\n');
     write(path.join(root, 'version'), '44.0.0');
@@ -215,13 +228,20 @@ describe('runScan：對模擬的 App 唯讀掃描', () => {
     expect(r.app).toMatchObject({ version: '9.8.7', electron: '44.0.0', asar: asarPath });
     expect(r.hook.schemes.find((s) => s.scheme === 'agy-hidden-view')).toMatchObject({ needsReview: true });
     expect(r.hook.windows).toEqual([{ file: 'dist/main.js', count: 1 }]);
-    expect(r.static.hits.map((h) => h.key)).toContain('Check for Updates');
+    expect(r.static.hits.map((h) => h.file).sort()).toEqual(['dist/loading.html', 'dist/main.js', 'dist/menu.js']);
+    expect(r.static).toMatchObject({ totalHits: 3, keys: 1 });
     expect('error' in r.hub).toBe(false);
     expect(r.todo).toHaveProperty(['Brand New Hub Text'], '');
     expect(r.todo).not.toHaveProperty(['Usage']);
+
+    // 與 apply 試跑的靜態層統計一致
+    const target = detectTarget('app', { customPath: root });
+    const dry = await applyTarget(target!, { lang: 'zh-TW', dict: loadDictionary('zh-TW', TARGET_MODULES.app), toolHome: path.join(dir, 'home'), dryRun: true });
+    expect(dry.stats).toMatchObject({ totalHits: r.static.totalHits, matchedKeys: r.static.keys });
     expect(fs.readFileSync(asarPath)).toEqual(before);
 
     const text = formatScanReport(r);
+    expect(text).toContain('1 個詞條、3 處');
     expect(text).toContain('Antigravity 9.8.7（Electron 44.0.0）');
     expect(text).toMatch(/需確認 1 個/);
     expect(text).toContain('"Brand New Hub Text"');
