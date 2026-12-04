@@ -13,6 +13,26 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-04
+
+適配 **Antigravity v2.37.0**（新增 MCP App 視圖與自訂視窗按鈕，大幅補齊四語介面詞庫）。
+
+> **升級提醒**：App 的主行程掛鉤從 v7 升級為 **v8**。升級後可透過 `antigravity-i18n launch`（桌面捷徑）
+> 開啟 Antigravity 自動重套，或手動執行 `antigravity-i18n apply --target app --lang <語系> --force`。
+
+### 修正
+
+- **主行程掛鉤升級為 v8（相容 Antigravity v2.37+）**：`isInternalUrl()` 新增排除 `agy-mcp-app:`（v2.37.0 MCP App 視圖協定）、`agy-browser-stream:`（WebRTC 隱藏擷取視窗）與 `agy-favicon:`（快取圖示協定），避免將翻譯 runtime 或 `Ctrl+Alt+B` 面板誤注入非介面視窗；`bg status` 提示同步補上 v7 → v8 說明。
+
+### 新增與改進
+
+- **Antigravity v2.37.0 四語詞庫大幅擴充（+600 條，四語各 1,232 條；App 執行期詞庫 554 → 1,154 條）**：
+  - `menu`（+23）：自訂視窗控制（`Maximize`／`Restore`）、SSH 遠端連線／重啟／停止伺服器對話框、麥克風權限、連線資訊等 Electron 原生對話框（`app.asar` 靜態命中由 32 處增至 57 處）。
+  - `sidebar`（+214）：代理／終端機／掛鉤／外掛市集／自動化排程／側邊問題／群組與工作區管理、狀態標籤、Git 變更狀態與命令選擇區動作。
+  - `settings`（+148）：輸入框與終端機設定、瀏覽器代理與 JavaScript 政策、遠端控制、瀏覽資料與 Cookie 管理、模型配額／授權驗證、MCP 伺服器設定與首次使用導覽。
+  - `permissions`（+66）：工具／檔案／網路／瀏覽器／GitHub 權限卡片、沙盒設定與審核層級說明。
+  - `chat`（+149）：步驟核准／分支對話（Fork）／復原／子代理控制、留言討論串、PDF 與內建瀏覽器右鍵選單、錯誤與環境暫停提示。
+
 ## [0.2.2] - 2026-12-01
 
 ### 修正
