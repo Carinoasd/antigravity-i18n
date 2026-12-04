@@ -347,7 +347,7 @@
   "Set up authentication": "设置认证",
   "Enter authorization code...": "输入授权码...",
   "Paste authorization code": "粘贴授权码",
-  "Paste auth code": "粘贴验证码",
+  "Paste auth code": "粘贴授权码",
   "Account connection was not completed.": "账户连接尚未完成。",
   "Delete All Remote Agents Data?": "要删除所有远程代理数据吗？",
   "Saved securely. Secret values are hidden after saving.": "已安全保存；私密值在保存后会隐藏显示。",
