@@ -1,11 +1,13 @@
-import { spawn as nodeSpawn } from 'node:child_process';
+import { execFile, spawn as nodeSpawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { findWslWindowsTool } from '../config/paths.js';
 import type { ApplyLang, DetectedTarget, Dictionary, Manifest } from '../types.js';
 import type { AsarArchiver } from './asar.js';
 import { listManifests, manifestPathFor, readManifest, sha256File } from './backup.js';
 import { wslToWindowsPath } from './background.js';
 import { FileLockError, formatFsError } from './errors.js';
+import { hotLocalesStatus, updateLocales, type UpdateLocalesResult } from './hot-locales.js';
 import { applyTarget, type ApplyResult } from './patcher.js';
 import { HOOK_VERSION, type RuntimeDicts } from './runtime.js';
 
@@ -21,8 +23,12 @@ import { HOOK_VERSION, type RuntimeDicts } from './runtime.js';
  *      只有檔案的 stat 改變時才重新計算雜湊
  * 2. SHA-256 不同（官方剛自動更新）、掛鉤版本過舊或指定了不同語系 → 重新 `applyTarget`
  *    （以新版檔案為原始檔重新備份後套用）
- * 3. 遇到 FileLockError（Antigravity 已在執行中）不中斷，只提示並略過本次重套用
+ * 3. 遇到 FileLockError（Antigravity 已在執行中）不中斷，只提示並略過本次重套用；
+ *    加上 `--restart` 時改為先優雅地結束執行中的 Antigravity（逾時才強制結束），等待解鎖後重新套用
  * 4. 以平台對應的方式啟動 Antigravity（spawn 可注入，方便單元測試）
+ *
+ * `--update-locales`：啟動前更新外置熱詞庫（每天最多一次、逾時 3 秒，失敗不影響啟動）。
+ * 兩者都只在啟動當下執行一次，不常駐任何背景行程。
  */
 
 export const LAUNCH_STATE_FILE = 'launch-state.json';
@@ -107,11 +113,12 @@ export function launchCommandFor(installRoot: string, env: LaunchEnv): LaunchCom
     const winExe = wslToWindowsPath(exe);
     if (!winExe) throw new LaunchError(`無法把 ${exe} 轉換為 Windows 路徑`);
     if (CMD_META_RE.test(winExe)) throw new LaunchError(`Antigravity 的安裝路徑含有 cmd.exe 特殊字元，無法安全啟動：${winExe}`);
-    const cmdExe = '/mnt/c/Windows/System32/cmd.exe';
+    // 依序在各磁碟尋找 cmd.exe（不假設 Windows 裝在 C 槽）；找不到時交給 PATH
+    const tool = findWslWindowsTool('cmd.exe', env.exists);
     return {
-      cmd: env.exists(cmdExe) ? cmdExe : 'cmd.exe',
+      cmd: tool ? tool.path : 'cmd.exe',
       args: ['/d', '/c', 'start', '', winExe],
-      cwd: env.exists('/mnt/c') ? '/mnt/c' : undefined,
+      cwd: tool ? tool.drive : undefined,
       display: `cmd.exe /c start "" "${winExe}"`,
       waitForExit: true,
     };
@@ -199,12 +206,18 @@ interface StatStamp {
 interface LaunchState {
   /** asar 路徑 → stat 與 SHA-256 */
   hashes: Record<string, StatStamp & { sha256: string }>;
+  /** launch --update-locales 上次檢查外置熱詞庫的時間（ISO 8601） */
+  localesCheckedAt?: string;
 }
 
 function readLaunchState(toolHome: string): LaunchState {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(toolHome, LAUNCH_STATE_FILE), 'utf8')) as Partial<LaunchState>;
-    if (v && typeof v === 'object' && v.hashes && typeof v.hashes === 'object') return { hashes: v.hashes };
+    if (v && typeof v === 'object' && v.hashes && typeof v.hashes === 'object') {
+      const state: LaunchState = { hashes: v.hashes };
+      if (typeof v.localesCheckedAt === 'string') state.localesCheckedAt = v.localesCheckedAt;
+      return state;
+    }
   } catch {
     /* 沒有或損毀的快取一律重新計算 */
   }
@@ -273,6 +286,175 @@ export function checkReapply(manifest: Manifest, asarPath: string, currentSha256
   return { needed: reasons.length > 0, reasons, lang: langOverride ?? manifest.lang };
 }
 
+// ── 結束執行中的 Antigravity（launch --restart） ───────────────
+
+export interface ProcessRunResult {
+  /** 結束狀態碼；無法執行（例如找不到指令）時為 null */
+  status: number | null;
+  stdout: string;
+}
+
+/** 執行外部指令並取得結果（可注入：測試一律使用假實作，絕不可真的結束本機程式） */
+export type ProcessRunner = (cmd: string, args: string[]) => Promise<ProcessRunResult>;
+
+export const defaultProcessRunner: ProcessRunner = (cmd, args) =>
+  new Promise((resolve) => {
+    execFile(cmd, args, { encoding: 'utf8', timeout: 15_000, windowsHide: true }, (err, stdout) => {
+      const code = (err as { code?: unknown } | null)?.code;
+      resolve({ status: err ? (typeof code === 'number' ? code : null) : 0, stdout: typeof stdout === 'string' ? stdout : '' });
+    });
+  });
+
+export interface StopResult {
+  /** 是否已全部結束 */
+  stopped: boolean;
+  /** 是否動用了強制結束 */
+  forced: boolean;
+}
+
+export interface AppProcess {
+  /** 比對用的行程／App 名稱（取自實際偵測到的執行檔或 .app，不寫死） */
+  name: string;
+  isRunning(): Promise<boolean>;
+  /** 先正常結束，逾時仍在執行才強制結束 */
+  stop(): Promise<StopResult>;
+}
+
+export interface ProcessControlOptions {
+  run: ProcessRunner;
+  sleep: (ms: number) => Promise<void>;
+  /** 正常結束的等待時間（預設 10 秒） */
+  gracefulMs?: number;
+  /** 強制結束後的等待時間（預設 5 秒） */
+  forceMs?: number;
+  /** 輪詢間隔（預設 500 毫秒） */
+  pollMs?: number;
+}
+
+/** 行程名稱只允許安全字元（會出現在指令參數中） */
+const SAFE_PROCESS_NAME_RE = /^[A-Za-z0-9 ._()-]{1,64}$/;
+
+/**
+ * 依平台與安裝位置產生「偵測／結束 Antigravity」的操作；不支援或找不到執行檔時回傳 null。
+ * - Windows／WSL（Windows 側安裝）：tasklist／taskkill（WSL 依序在各磁碟尋找 System32，不假設 C 槽）
+ * - macOS：pgrep 偵測；osascript 請 App 自行結束（名稱以參數傳入，不拼接進腳本），逾時才 pkill
+ * - Linux：pgrep 偵測；pkill -TERM，逾時才 pkill -KILL
+ */
+export function appProcessFor(installRoot: string, env: LaunchEnv, o: ProcessControlOptions): AppProcess | null {
+  const poll = o.pollMs ?? 500;
+  const build = (name: string, isRunning: () => Promise<boolean>, graceful: () => Promise<unknown>, force: () => Promise<unknown>): AppProcess => {
+    const waitGone = async (ms: number): Promise<boolean> => {
+      for (let i = 0, n = Math.max(1, Math.ceil(ms / poll)); i < n; i++) {
+        if (!(await isRunning())) return true;
+        await o.sleep(poll);
+      }
+      return !(await isRunning());
+    };
+    return {
+      name,
+      isRunning,
+      stop: async () => {
+        if (!(await isRunning())) return { stopped: true, forced: false };
+        await graceful();
+        if (await waitGone(o.gracefulMs ?? 10_000)) return { stopped: true, forced: false };
+        await force();
+        return { stopped: await waitGone(o.forceMs ?? 5_000), forced: true };
+      },
+    };
+  };
+
+  if (env.platform === 'win32' || (env.platform === 'linux' && env.wsl && isWslWindowsPath(installRoot))) {
+    const lib = env.platform === 'win32' ? path.win32 : path.posix;
+    const { exe, found } = findWindowsExe(installRoot, env.exists, lib);
+    const name = lib.basename(exe);
+    if (!found || !SAFE_PROCESS_NAME_RE.test(name)) return null;
+    const tool = (t: string): string => (env.platform === 'win32' ? t : (findWslWindowsTool(t, env.exists)?.path ?? t));
+    const tasklist = tool('tasklist.exe');
+    const taskkill = tool('taskkill.exe');
+    const isRunning = async (): Promise<boolean> => {
+      const r = await o.run(tasklist, ['/FI', `IMAGENAME eq ${name}`, '/FO', 'CSV', '/NH']);
+      return r.status === 0 && r.stdout.toLowerCase().includes(`"${name.toLowerCase()}"`);
+    };
+    return build(name, isRunning, () => o.run(taskkill, ['/IM', name, '/T']), () => o.run(taskkill, ['/IM', name, '/T', '/F']));
+  }
+  if (env.platform === 'darwin') {
+    const name = path.posix.basename(installRoot).replace(/\.app$/i, '');
+    if (!SAFE_PROCESS_NAME_RE.test(name)) return null;
+    const isRunning = async (): Promise<boolean> => (await o.run('pgrep', ['-x', name])).status === 0;
+    const quit = (): Promise<unknown> => o.run('osascript', ['-e', 'on run argv', '-e', 'tell application (item 1 of argv) to quit', '-e', 'end run', name]);
+    const force = async (): Promise<void> => {
+      await o.run('pkill', ['-x', name]);
+      await o.sleep(poll);
+      if (await isRunning()) await o.run('pkill', ['-9', '-x', name]);
+    };
+    return build(name, isRunning, quit, force);
+  }
+  if (env.platform === 'linux') {
+    for (const root of rootCandidates(installRoot, path.posix)) {
+      for (const exeName of LINUX_EXE_NAMES) {
+        if (!env.exists(path.posix.join(root, exeName))) continue;
+        // pgrep／pkill -x 比對的是行程名稱（Linux 最多 15 個字元）
+        const name = exeName.slice(0, 15);
+        const isRunning = async (): Promise<boolean> => (await o.run('pgrep', ['-x', name])).status === 0;
+        return build(name, isRunning, () => o.run('pkill', ['-TERM', '-x', name]), () => o.run('pkill', ['-KILL', '-x', name]));
+      }
+    }
+  }
+  return null;
+}
+
+/** 檔案仍被鎖定時每隔一段時間重試（每次重試都是完整的重新套用，所以間隔至少 1 秒） */
+async function retryWhileLocked<T>(fn: () => Promise<T>, totalMs: number, pollMs: number, sleep: (ms: number) => Promise<void>): Promise<T> {
+  const interval = Math.max(pollMs, 1000);
+  let last: unknown = new Error('檔案仍被鎖定');
+  for (let i = 0, n = Math.max(1, Math.ceil(totalMs / interval)); i < n; i++) {
+    await sleep(interval);
+    try {
+      return await fn();
+    } catch (e) {
+      if (!(e instanceof FileLockError)) throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
+
+// ── 啟動時更新外置熱詞庫（launch --update-locales） ─────────────
+
+/** 每天最多檢查一次 */
+export const LOCALES_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** 整體逾時：網路不好時最多讓啟動多等 3 秒 */
+export const LOCALES_TIMEOUT_MS = 3000;
+
+export interface LaunchLocalesResult {
+  /** skipped：距離上次檢查未滿 24 小時 */
+  status: 'updated' | 'up-to-date' | 'skipped' | 'failed';
+  entries?: number;
+  source?: string;
+  error?: string;
+}
+
+async function autoUpdateLocales(deps: LaunchDeps): Promise<LaunchLocalesResult> {
+  const now = (deps.now ?? (() => new Date()))();
+  const state = readLaunchState(deps.toolHome);
+  const last = state.localesCheckedAt ? Date.parse(state.localesCheckedAt) : NaN;
+  const elapsed = now.getTime() - last;
+  if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < LOCALES_CHECK_INTERVAL_MS) return { status: 'skipped' };
+  // 先記下檢查時間：離線時也不會每次啟動都等到逾時
+  state.localesCheckedAt = now.toISOString();
+  writeLaunchState(deps.toolHome, state);
+  try {
+    // 只需要目前外置詞庫的來源（相同 commit 時略過下載），不必偵測 Windows 側鏡像
+    const current = hotLocalesStatus(deps.toolHome, null);
+    const skip = current.exists && !current.error ? current.source : undefined;
+    const update = deps.updateLocales ?? ((s) => updateLocales(deps.toolHome, { timeoutMs: LOCALES_TIMEOUT_MS, skipIfSource: s }));
+    const r = await update(skip);
+    return { status: r.status, entries: r.entries, source: r.source };
+  } catch (e) {
+    return { status: 'failed', error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 // ── 整體流程 ──────────────────────────────────────────────
 
 export interface LaunchOptions {
@@ -281,6 +463,10 @@ export interface LaunchOptions {
   path?: string;
   /** false：只啟動，不檢查、不重新套用（--no-reapply） */
   reapply?: boolean;
+  /** --restart：需要重新套用而 Antigravity 正在執行時，先結束它、等待解鎖後重新套用（預設關閉） */
+  restart?: boolean;
+  /** --update-locales：啟動前更新外置熱詞庫（每天最多一次、逾時 3 秒，失敗不影響啟動） */
+  updateLocales?: boolean;
 }
 
 export interface LaunchDeps {
@@ -295,6 +481,15 @@ export interface LaunchDeps {
   archiver?: AsarArchiver;
   /** 測試用：取代 applyTarget */
   apply?: typeof applyTarget;
+  /** --restart 用的指令執行器（測試注入假實作，絕不可真的結束本機程式） */
+  run?: ProcessRunner;
+  /** 等待用（測試注入立即完成的版本） */
+  sleep?: (ms: number) => Promise<void>;
+  /** --restart 的等待時間：正常結束、強制結束、等待解鎖與輪詢間隔（毫秒） */
+  restartTimeouts?: { gracefulMs?: number; forceMs?: number; unlockMs?: number; pollMs?: number };
+  /** --update-locales 用：更新外置熱詞庫（測試注入假實作，絕不連網） */
+  updateLocales?: (skipIfSource: string | undefined) => Promise<Pick<UpdateLocalesResult, 'status' | 'entries' | 'source'>>;
+  now?: () => Date;
 }
 
 export type LaunchReapplyStatus =
@@ -322,6 +517,10 @@ export interface LaunchResult {
   error?: string;
   /** FileLockError 的處理步驟 */
   steps?: string[];
+  /** --restart：結束執行中 Antigravity 的結果（沒有需要結束的程式時不設定） */
+  restart?: StopResult;
+  /** --update-locales 的結果 */
+  locales?: LaunchLocalesResult;
   command: LaunchCommand;
   launched: boolean;
 }
@@ -344,6 +543,8 @@ export async function smartLaunch(opts: LaunchOptions, deps: LaunchDeps): Promis
   const command = launchCommandFor(target.installRoot, deps.env);
   const result: LaunchResult = { installRoot: target.installRoot, status: 'disabled', reasons: [], command, launched: false };
 
+  if (opts.updateLocales) result.locales = await autoUpdateLocales(deps);
+
   if (opts.reapply !== false) {
     const manifest = readManifest(manifestPathFor(deps.toolHome, target));
     const asarPath = target.files[0];
@@ -361,18 +562,35 @@ export async function smartLaunch(opts: LaunchOptions, deps: LaunchDeps): Promis
       } else {
         try {
           const lang = check.lang;
-          const r = await (deps.apply ?? applyTarget)(target, {
-            lang,
-            dict: lang === 'none' ? {} : deps.loadDict(lang),
-            toolHome: deps.toolHome,
-            force: true,
-            toolVersion: deps.toolVersion,
-            // 沿用上次的選擇：以 --no-runtime / --no-panel 套用過的維持相同模式
-            runtime: lang === 'none' || manifest.runtime !== undefined,
-            panel: lang === 'none' || manifest.runtime?.panel !== false,
-            runtimeDicts: lang !== 'none' && manifest.runtime !== undefined ? deps.loadRuntimeDicts?.() : undefined,
-            archiver: deps.archiver,
-          });
+          const attempt = (): Promise<ApplyResult> =>
+            (deps.apply ?? applyTarget)(target, {
+              lang,
+              dict: lang === 'none' ? {} : deps.loadDict(lang),
+              toolHome: deps.toolHome,
+              force: true,
+              toolVersion: deps.toolVersion,
+              // 沿用上次的選擇：以 --no-runtime / --no-panel 套用過的維持相同模式
+              runtime: lang === 'none' || manifest.runtime !== undefined,
+              panel: lang === 'none' || manifest.runtime?.panel !== false,
+              runtimeDicts: lang !== 'none' && manifest.runtime !== undefined ? deps.loadRuntimeDicts?.() : undefined,
+              archiver: deps.archiver,
+            });
+          const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+          const timeouts = deps.restartTimeouts ?? {};
+          // --restart：只有在需要重新套用時才會結束 Antigravity
+          const proc = opts.restart
+            ? appProcessFor(target.installRoot, deps.env, { run: deps.run ?? defaultProcessRunner, sleep, gracefulMs: timeouts.gracefulMs, forceMs: timeouts.forceMs, pollMs: timeouts.pollMs })
+            : null;
+          if (proc && (await proc.isRunning())) result.restart = await proc.stop();
+          let r: ApplyResult;
+          try {
+            r = await attempt();
+          } catch (e) {
+            if (!(e instanceof FileLockError) || !proc) throw e;
+            // 仍被鎖定（例如更新程式又把 Antigravity 拉起來，或檔案尚未釋放）：仍在執行就再結束一次，並等待解鎖後重試
+            if (await proc.isRunning()) result.restart = await proc.stop();
+            r = await retryWhileLocked(attempt, timeouts.unlockMs ?? 15_000, timeouts.pollMs ?? 500, sleep);
+          }
           result.apply = r;
           result.status = r.status === 'applied' || r.status === 'already-applied' ? 'reapplied' : 'failed';
           if (result.status === 'failed') result.error = r.warnings.join('；') || `重新套用結果：${r.status}`;

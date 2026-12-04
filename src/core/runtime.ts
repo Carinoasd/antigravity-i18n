@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { applyBackground, readBackgroundPayload } from '../runtime/background.js';
 import { antigravityI18nOverlay, type OverlayOptions, type RuntimePack } from '../runtime/overlay.js';
+import { normalizeRuntimePack, readExternalPack } from '../runtime/pack.js';
 import { antigravityI18nPanel } from '../runtime/panel.js';
 import { panelI18n } from './panel-i18n.js';
 import { presetImages, presetMeta } from './presets.js';
@@ -17,6 +18,8 @@ import { LANGS, type Dictionary, type Lang } from '../types.js';
  *
  * 3. 同一個掛鉤也負責自訂背景圖：每次 `dom-ready` 讀取 `background.json`，
  *    所以換圖不需要重新打包 app.asar。
+ * 4. 外置熱詞庫（掛鉤 v9）：每次 `dom-ready` 讀取 `runtime-pack.json`（`update-locales` 寫入），
+ *    有效時接在 runtime 腳本前面一起注入，由 overlay 合併進內建詞庫；無效時靜默退回內建詞庫。
  *
  * 掛鉤前後有明確標記，可偵測與移除；還原則一律以原始 app.asar 備份覆蓋。
  */
@@ -35,8 +38,9 @@ export const RUNTIME_MARKER = '/* antigravity-i18n:runtime */';
  * - 6：桌布收藏夾與自動輪播、外觀微調（CJK 字型、毛玻璃）、四語 runtime 與面板內五語即時切換
  * - 7：面板自身五語系化（文案表以 panelCfg.i18n 傳入，跟隨顯示語系或瀏覽器語系）
  * - 8：排除 Antigravity v2.37+ 內部非介面協定（agy-mcp-app、agy-browser-stream、agy-favicon），避免誤注入隱藏視窗與 MCP App
+ * - 9：外置熱詞庫（runtime-pack.json）：update-locales 更新詞彙後免重新套用 app.asar
  */
-export const HOOK_VERSION = 8;
+export const HOOK_VERSION = 9;
 
 /** 介面面板選圖的大小上限（與 CLI 相同） */
 export const PANEL_MAX_BYTES = 10 * 1024 * 1024;
@@ -198,13 +202,15 @@ function inlineFn(fn: (...args: never[]) => unknown, as: string): string {
 /** 主行程掛鉤共用邏輯（CJS / ESM 變體共用） */
 function installSource(): string {
   return `var __agi18nIsInternalUrl = ${inlineFn(isInternalUrl, '__agi18nIsInternalUrl')};
+    var __agi18nNormalizePack = ${inlineFn(normalizeRuntimePack, '__agi18nNormalizePack')};
+    var __agi18nReadPack = ${inlineFn(readExternalPack, '__agi18nReadPack')};
     var __agi18nReadBg = ${inlineFn(readBackgroundPayload, '__agi18nReadBg')};
     var __agi18nApplyBg = ${JSON.stringify(applyBackground.toString())};
     var __agi18nPresets = ${JSON.stringify(presetImages())};
     var __agi18nPanel = ${JSON.stringify(antigravityI18nPanel.toString())};
     var __agi18nPanelPresets = ${JSON.stringify(presetMeta())};
     var __agi18nPanelI18n = ${JSON.stringify(panelI18n())};
-    function __agi18nInstall(app, code, readBg) {
+    function __agi18nInstall(app, code, readBg, readPack) {
     if (!app || (!code && !readBg) || globalThis.__ANTIGRAVITY_I18N_HOOK__) return;
     globalThis.__ANTIGRAVITY_I18N_HOOK__ = ${HOOK_VERSION};
     var inject = function (wc, js, what) {
@@ -222,7 +228,14 @@ function installSource(): string {
         try { url = wc.getURL(); } catch (e) {}
         // 每次載入都重新判斷：視窗導向外部網站時不注入
         if (!__agi18nIsInternalUrl(url)) return;
-        if (code) inject(wc, code, 'runtime');
+        if (code) {
+          // 外置熱詞庫：接在 runtime 前面一起注入（保證先後順序）；讀不到或無效時只注入內建 runtime
+          var pre = null;
+          if (readPack) {
+            try { pre = readPack(); } catch (e) { console.warn('[antigravity-i18n] hot locales:', e && e.message); }
+          }
+          inject(wc, pre ? pre + '\\n' + code : code, 'runtime');
+        }
         // 自訂背景圖：每次載入重新讀取設定，換圖不需重新打包；任何錯誤都不影響翻譯
         if (readBg && process.env.ANTIGRAVITY_I18N_NO_BG !== '1') {
           var bg = null;
@@ -249,6 +262,8 @@ export function buildHook(format: ModuleFormat, runtimeFileName = RUNTIME_FILE_N
   const modeTag = !translate ? ' background-only' : !panel ? ' no-panel' : '';
   const version = `/* antigravity-i18n:hook-version ${HOOK_VERSION}${modeTag} */`;
   const readBgArg = panel ? 'function () { return __agi18nReadBg(fs, path, os, process.env, process.platform, bgCache, __agi18nPresets); }' : 'null';
+  // 僅背景模式不載入翻譯 runtime，也就不需要外置熱詞庫
+  const readPackArg = translate ? 'function () { return __agi18nReadPack(fs, path, os, process.env, packCache, __agi18nNormalizePack); }' : 'null';
   if (format === 'esm') {
     return `${HOOK_BEGIN}
 ${version}
@@ -276,7 +291,8 @@ import * as __agi18nUrl from 'node:url';
         : '// 僅背景模式：不載入翻譯 runtime'
     }
     var bgCache = {};
-    __agi18nInstall(app, code, ${readBgArg});
+    var packCache = {};
+    __agi18nInstall(app, code, ${readBgArg}, ${readPackArg});
   } catch (e) {
     console.warn('[antigravity-i18n] runtime hook disabled:', e && e.message);
   }
@@ -302,7 +318,8 @@ ${version}
         : '// 僅背景模式：不載入翻譯 runtime'
     }
     var bgCache = {};
-    __agi18nInstall(require('electron').app, code, ${readBgArg});
+    var packCache = {};
+    __agi18nInstall(require('electron').app, code, ${readBgArg}, ${readPackArg});
   } catch (e) {
     console.warn('[antigravity-i18n] runtime hook disabled:', e && e.message);
   }

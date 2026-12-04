@@ -304,5 +304,16 @@
   "Select Sidebar Item 6": "사이드바 항목 6 선택",
   "Select Sidebar Item 7": "사이드바 항목 7 선택",
   "Select Sidebar Item 8": "사이드바 항목 8 선택",
-  "Select Sidebar Item 9": "사이드바 항목 9 선택"
+  "Select Sidebar Item 9": "사이드바 항목 9 선택",
+  "Personal Agents": "개인 에이전트",
+  "Team Agents": "팀 에이전트",
+  "Add Skill": "스킬 추가",
+  "Replace Skill": "스킬 교체",
+  "Instructions and tools": "지침 및 도구",
+  "Same conversation each run": "실행할 때마다 같은 대화 사용",
+  "New conversation each run": "실행할 때마다 새 대화 시작",
+  "Change conversation": "대화 변경",
+  "Live browser": "실시간 브라우저",
+  "Update required": "업데이트 필요",
+  "Not responding": "응답 없음"
 }

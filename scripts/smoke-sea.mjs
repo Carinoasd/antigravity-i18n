@@ -263,6 +263,21 @@ await step('restore 逐位元組還原', () => {
   assert(Buffer.compare(fs.readFileSync(asarPath), original) === 0, '還原後與原始檔不同');
 });
 
+await step('update-locales --source（離線）寫入外置熱詞庫，status 顯示，--clear 移除', () => {
+  // 在 WSL 中執行時會鏡像到 Windows 家目錄：一律指向暫存目錄
+  const e = { ...env, ANTIGRAVITY_I18N_WIN_HOME: path.join(tmp, 'win-home') };
+  const pack = path.join(toolHome, 'runtime-pack.json');
+  const r = exec(['update-locales', '--source', path.join(root, 'locales')], { env: e });
+  assert(r.code === 0, `exit=${r.code}\n${r.out}`);
+  const data = JSON.parse(fs.readFileSync(pack, 'utf8'));
+  assert(data.schemaVersion === 1 && Array.isArray(data.keys) && data.keys.length > 100, 'runtime-pack.json 格式不正確');
+  assert(String(data.source).startsWith('dir:'), `來源標記不正確：${data.source}`);
+  const st = exec(['status'], { env: e });
+  assert(/外置熱詞庫：已啟用/.test(st.out), `status 沒有顯示外置熱詞庫：\n${st.out}`);
+  const c = exec(['update-locales', '--clear'], { env: e });
+  assert(c.code === 0 && !fs.existsSync(pack), `--clear 失敗：\n${c.out}`);
+});
+
 await step('ui --no-open：首頁與關閉控制台', async () => {
   const child = spawn(cmd, [...baseArgs, 'ui', '--no-open', '--port', '0'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';

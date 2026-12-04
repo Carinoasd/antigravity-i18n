@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { WSL_WINDOWS_DRIVE, defaultPathEnv, isWsl, type PathEnv } from '../config/paths.js';
+import { WSL_WINDOWS_DRIVE, defaultPathEnv, findWslWindowsTool, isWsl, type PathEnv } from '../config/paths.js';
 import type { BackgroundKind, BackgroundMode, BackgroundSize } from '../runtime/background.js';
 import { BACKGROUND_PRESETS } from './presets.js';
 
@@ -199,8 +199,11 @@ export function windowsToWslPath(p: string): string | null {
 
 export type CommandRunner = (cmd: string, args: string[]) => string;
 
-const defaultRunner: CommandRunner = (cmd, args) =>
-  execFileSync(cmd, args, { encoding: 'utf8', timeout: 3000, cwd: WSL_WINDOWS_DRIVE, stdio: ['ignore', 'pipe', 'ignore'] });
+const defaultRunner: CommandRunner = (cmd, args) => {
+  // 依序在各磁碟尋找 Windows 系統程式（不假設 C 槽），並以該磁碟為工作目錄，避免 cmd.exe 的 UNC 路徑警告
+  const tool = findWslWindowsTool(cmd);
+  return execFileSync(tool?.path ?? cmd, args, { encoding: 'utf8', timeout: 3000, cwd: tool?.drive, stdio: ['ignore', 'pipe', 'ignore'] });
+};
 
 /**
  * 找出 WSL 對應的 Windows 家目錄（WSL 路徑形式，例如 `/mnt/c/Users/me`）：

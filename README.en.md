@@ -85,7 +85,8 @@ npx github:Carinoasd/antigravity-i18n
 - 🔒 Every file is SHA-256 hashed and backed up with a manifest before patching — **lossless one-click restore**
 - 🧪 `--dry-run` previews matches and coverage without touching any file
 - 🎛️ **In-app panel** (`Ctrl + Alt + B`): backgrounds, wallpaper gallery and slideshow, appearance tweaks, instant five-language switching and an untranslated-text scanner — all without restarting
-- 🚀 **Smart launcher and desktop shortcut**: survives official auto-updates without any resident process (0 MB)
+- 🚀 **Smart launcher and desktop shortcut**: survives official auto-updates without any resident process (0 MB); `--restart` quits an Antigravity that locks the files before re-applying, `--update-locales` refreshes the dictionary once a day
+- 🔥 **Hot dictionary** (App): `update-locales` downloads the latest dictionary — new and fixed translations without a new release, without re-applying `app.asar` and without quitting Antigravity (reload the window to see them)
 - 🪶 **Zero-touch mode**: installs only a global rule so the AI replies in your language — no app files changed
 - 🎨 **Background-only mode**: `--lang none` keeps the English UI and only adds the background and panel
 - ✅ Built-in CI dictionary validator (four-language key parity, placeholders, protected terms, Traditional/Simplified usage)
@@ -124,22 +125,39 @@ Antigravity's auto-updater replaces `app.asar`, which wipes the localization. `l
 antigravity-i18n shortcut install                       # create a desktop shortcut that runs launch
 antigravity-i18n shortcut install --name "Antigravity (JA)" --lang ja
 antigravity-i18n launch                                 # or run it directly
+antigravity-i18n shortcut install --restart --update-locales   # restart when needed, refresh the dictionary daily
 ```
 
 | Situation | What `launch` does |
 | --- | --- |
 | `app.asar` matches the last patch and the hook is current | Starts right away (hash cached by size and modification time, so the check takes milliseconds) |
 | SHA-256 changed (official update), the hook is outdated, or `--lang` differs | Backs up the new original, re-applies, then starts |
-| Antigravity is already running and the file is locked | Prints a hint, skips this re-apply and still starts |
+| Antigravity is already running and the file is locked | Prints a hint, skips this re-apply and still starts. With `--restart` it quits Antigravity first (forcing only after a timeout), waits for the lock to clear, re-applies and reopens it |
 
 | Platform | Shortcut |
 | --- | --- |
 | Windows | Desktop `.lnk` with the Antigravity icon, runs minimized (no console flash) |
-| WSL | Windows desktop `.lnk` that runs `wsl.exe -d <distro> -- … launch` (when Antigravity is installed on the Windows side) |
+| WSL | Windows desktop `.lnk` that runs `wsl.exe -d <distro> -- … launch` (when Antigravity is installed on the Windows side; `wsl.exe` and PowerShell are located on whichever drive Windows is installed, not assumed to be `C:`) |
 | macOS | `~/Desktop/<name>.command` |
 | Linux | `~/.local/share/applications/antigravity-i18n.desktop` |
 
 The control panel has a "Desktop shortcut" card too. When running via `npx`, the shortcut points into npx's temporary cache; prefer the single executable or a global install.
+
+`--restart` only acts when a re-apply is needed and Antigravity is running (Windows / WSL `taskkill`, macOS `osascript`, Linux `pkill`). Forcing it to quit can interrupt agents that are still working, so it is off by default.
+
+## 🔥 Hot dictionary: `update-locales`
+
+Once a dictionary PR is merged into `main`, running `update-locales` once updates the App's translations — no new release, no rebuilt executables, no quitting Antigravity and no re-applying `app.asar` (reload the window to see them).
+
+```bash
+antigravity-i18n update-locales                      # dictionary from the latest commit on GitHub main
+antigravity-i18n update-locales --source ./locales   # try a local or pull-request dictionary
+antigravity-i18n update-locales --clear              # remove it and go back to the dictionary built into app.asar
+```
+
+- The download is validated with the same rules as CI and only then saved to `~/.antigravity-i18n/runtime-pack.json` (mirrored to the Windows home on WSL)
+- The App hook v9 reads it every time a window loads and overrides the built-in translations entry by entry; a missing or broken file silently falls back to the built-in dictionary
+- It covers the runtime translation only; native menus and dialogs keep the dictionary built into `app.asar`
 
 ## 🔒 Safe backup and restore
 
@@ -181,8 +199,9 @@ antigravity-i18n rules install --lang ko         # zero-touch: AI replies in Kor
 | `restore [--target ...] [--path <dir>] [--force]` | Verify backup SHA-256 and restore byte-for-byte |
 | `rules <install\|remove\|status> [--lang <zh-TW\|zh-CN\|ja\|ko>]` | Manage `~/.gemini/config/rules/language-<lang>.md` (`trigger: always_on`) |
 | `bg set <image>` / `bg preset <name>` / `bg presets` / `bg on\|off\|clear\|status` | Custom background (`--opacity`, `--blur`, `--size`, `--position`, `--mode overlay\|underlay`, `--tint`) |
-| `launch [--lang <lang>] [--path <dir>] [--no-reapply]` | Smart launcher: re-applies after official auto-updates, then starts Antigravity and exits immediately |
-| `shortcut <install\|remove\|status> [--name <name>] [--lang ...] [--path <dir>] [--dir <dir>] [--force]` | Create / remove a desktop shortcut that runs `launch` |
+| `launch [--lang <lang>] [--path <dir>] [--no-reapply] [--restart] [--update-locales]` | Smart launcher: re-applies after official auto-updates, then starts Antigravity and exits immediately |
+| `shortcut <install\|remove\|status> [--name <name>] [--lang ...] [--path <dir>] [--dir <dir>] [--force] [--restart] [--update-locales]` | Create / remove a desktop shortcut that runs `launch` |
+| `update-locales [--source <url\|dir>] [--clear]` | Update or remove the hot dictionary (no new release, no re-apply) |
 | `validate` | Dictionary validator for CI (exit code 0 / 1) |
 
 After upgrading this tool, open Antigravity once through `launch` (or the shortcut), or run `antigravity-i18n apply --target app --lang <lang> --force`, to update the App hook (`status` tells you when).
@@ -201,7 +220,7 @@ On macOS, modifying the app invalidates its code signature; re-sign it with `cod
 ## 🤝 Contributing translations
 
 1. **Quickest**: in Antigravity press `Ctrl + Alt + B` → "Scan this page"→ "Copy JSON", then "Report on GitHub"and paste the JSON into the [missing-translation issue form](https://github.com/Carinoasd/antigravity-i18n/issues/new?template=missing-translation.yml).
-2. **Pull request**: edit `locales/<lang>/<module>.json` and **add the same key to all four languages** (the key must match the English UI text exactly). Run `node dist/cli.js validate` and make sure it reports 0 errors.
+2. **Pull request**: edit `locales/<lang>/<module>.json` and **add the same key to all four languages** (the key must match the English UI text exactly). Run `node dist/cli.js validate` and make sure it reports 0 errors. Once merged into `main`, users get it with `update-locales` — no need to wait for a release.
 3. Terminology rules and the PR checklist: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## More documentation

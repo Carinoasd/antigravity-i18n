@@ -91,7 +91,8 @@ npx github:Carinoasd/antigravity-i18n
 - 💎 **外觀微調**：CJK 介面字型最佳化（不影響程式碼等寬字型）與毛玻璃卡片模式，一鍵開關
 - 🌐 **五語免重整即時切換**：在面板內切換繁體中文／简体中文／日本語／한국어／English 原文，不必重新整理
 - 🔍 **掃描本頁未翻譯英文**：一鍵列出尚未翻譯的介面字串，複製成 JSON 或直接到 GitHub 回報
-- 🚀 **智慧啟動器與桌面捷徑**：`launch` 在開啟時檢查一次，官方自動更新覆蓋 `app.asar` 時自動重新套用；不常駐任何背景程式（0 MB 記憶體）
+- 🚀 **智慧啟動器與桌面捷徑**：`launch` 在開啟時檢查一次，官方自動更新覆蓋 `app.asar` 時自動重新套用；`--restart` 會先結束鎖住檔案的 Antigravity（含系統匣）再套用，`--update-locales` 每天自動更新一次詞庫；不常駐任何背景程式（0 MB 記憶體）
+- 🔥 **外置熱詞庫**（App）：`update-locales` 下載最新詞庫，補新詞條、修錯譯免升版、免重新套用 `app.asar`、免關閉 Antigravity（重新載入視窗即生效）
 - 🎨 **僅背景模式**：`--lang none` 維持英文介面，只加上背景與面板
 - ✅ 內建 CI 詞庫驗證器（四語 key 一致性、佔位符、保護詞、繁簡用語檢查）
 
@@ -377,7 +378,7 @@ antigravity-i18n bg set ~/Pictures/wallpaper.jpg --tint none   # 移除遮罩
 - 略過純數字／符號、網址、Email、檔案路徑、快捷鍵、超過 120 字元的長段落，以及已含中日韓文字的字串
 - 「**複製 JSON**」輸出 `{ "Original Text": "" }` 格式（可直接貼進詞庫補上譯文）；「**前往 GitHub 回報**」開啟缺少翻譯的 issue 範本
 
-前置條件：背景圖與面板由主行程掛鉤載入，需要先執行過一次 `apply --target app`（預設會啟用執行期注入層）。在舊版本工具套用過的 App，請以 `apply --target app --force` 重新套用一次以更新掛鉤（目前為 v8：v2 支援圖片，v3 加上預設與遮罩，v4 加上介面內背景面板，v5 加上未翻譯掃描，v6 加上桌布收藏夾與輪播、外觀微調與五語即時切換，v7 讓面板本身支援五語，v8 排除 Antigravity v2.37+ 內部非介面協定）；`bg status` 與 `status` 會提示目前狀態，透過 `launch` 啟動時也會自動升級。
+前置條件：背景圖與面板由主行程掛鉤載入，需要先執行過一次 `apply --target app`（預設會啟用執行期注入層）。在舊版本工具套用過的 App，請以 `apply --target app --force` 重新套用一次以更新掛鉤（目前為 v9：v2 支援圖片，v3 加上預設與遮罩，v4 加上介面內背景面板，v5 加上未翻譯掃描，v6 加上桌布收藏夾與輪播、外觀微調與五語即時切換，v7 讓面板本身支援五語，v8 排除 Antigravity v2.37+ 內部非介面協定，v9 讀取外置熱詞庫）；`bg status` 與 `status` 會提示目前狀態，透過 `launch` 啟動時也會自動升級。
 
 **WSL**：Windows 版 Antigravity 讀的是 Windows 家目錄下的 `C:\Users\<你>\.antigravity-i18n\background.json`。在 WSL 中執行 `bg` 指令時會：
 
@@ -390,6 +391,24 @@ antigravity-i18n bg set ~/Pictures/wallpaper.jpg --tint none   # 移除遮罩
 antigravity-i18n bg set /mnt/c/Users/me/Pictures/wallpaper.jpg --opacity 0.15 --blur 2
 ```
 
+### `update-locales`（外置熱詞庫）
+
+補新詞條、修錯譯時，只要詞庫 PR 合併到 `main`，執行一次 `update-locales` 就能更新 App 的介面翻譯：**不需要升版、不需要重新打包單檔執行檔、不需要關閉 Antigravity，也不需要重新套用 `app.asar`**（重新載入視窗或重新開啟即生效）。
+
+```bash
+antigravity-i18n update-locales                      # 下載 GitHub main 最新 commit 的詞庫
+antigravity-i18n update-locales --source ./locales   # 先試本機或某個 PR 的詞庫（也接受 https 網址）
+antigravity-i18n update-locales --clear              # 移除外置詞庫，改回 app.asar 內建詞庫
+antigravity-i18n launch --update-locales             # 啟動時自動更新（每天最多一次、逾時 3 秒）
+```
+
+- 預設先以 GitHub API 取得 `main` 最新 commit，再下載**同一個 commit** 的 App 詞庫與保護詞清單，不會混到兩次提交的檔案
+- 以與 CI 相同的規則驗證（key 一致、佔位符、保護詞、繁簡用語），全部通過才寫入 `~/.antigravity-i18n/runtime-pack.json`；WSL 另外同步到 Windows 家目錄
+- App 主行程掛鉤 v9 每次載入視窗時讀取它，逐條覆蓋內建譯文，外置沒有的沿用內建；檔案不存在、損毀或格式不符時自動退回內建詞庫，不影響 App 啟動
+- 只影響執行期翻譯；原生選單、對話框等靜態字串仍以 `app.asar` 內建詞庫為準
+- 需要掛鉤 v9：以 `launch`（桌面捷徑）開啟一次，或執行 `apply --target app --force`。`status` 會顯示條數、更新時間、來源與 Windows 側同步狀態；圖形控制台的「線上詞庫」也能一鍵更新或還原
+- 臨時停用：以 `ANTIGRAVITY_I18N_NO_HOT_LOCALES=1` 啟動 Antigravity
+
 ### `launch`（智慧啟動器）與 `shortcut`（桌面捷徑）
 
 Antigravity 自動更新後會整個覆蓋 `app.asar`，在地化就消失了。`launch` 在**你開啟 Antigravity 的那一刻**檢查一次，必要時自動重新套用，然後啟動 Antigravity 並立即結束——**不常駐任何背景程式（0 MB 記憶體）**。
@@ -398,8 +417,10 @@ Antigravity 自動更新後會整個覆蓋 `app.asar`，在地化就消失了。
 antigravity-i18n launch                    # 沿用上次套用的語系
 antigravity-i18n launch --lang zh-CN       # 重新套用時改用簡體中文
 antigravity-i18n launch --no-reapply       # 只啟動，不檢查
+antigravity-i18n launch --restart --update-locales   # 需要時先結束 Antigravity 再套用，並每天更新一次詞庫
 
 antigravity-i18n shortcut install          # 在桌面建立指向 launch 的捷徑
+antigravity-i18n shortcut install --restart --update-locales
 antigravity-i18n shortcut install --name "Antigravity 中文版" --lang zh-TW
 antigravity-i18n shortcut status
 antigravity-i18n shortcut remove
@@ -412,18 +433,23 @@ antigravity-i18n shortcut remove
 | `app.asar` 的 SHA-256 與上次修補後相同、掛鉤為最新版 | 直接啟動（以檔案大小＋修改時間快取雜湊，毫秒級跳過） |
 | SHA-256 不同（官方剛自動更新）、掛鉤為舊版，或 `--lang` 指定了不同語系 | 以新版檔案為原始檔重新備份後套用，再啟動 |
 | Antigravity 已在執行、檔案被鎖定（`EBUSY` / `EPERM`） | 印出提示、略過本次重新套用，照常啟動；關閉 Antigravity 後再從捷徑開一次即可 |
+| 同上，但加上 `--restart` | 先正常結束 Antigravity（逾時才強制結束），等待 `app.asar` 解鎖後重新套用，再重新開啟 |
 | 沒有套用紀錄（從未 apply 或已 restore） | 直接啟動，不做任何修改 |
+
+`--restart` 只在需要重新套用、且偵測到 Antigravity 正在執行時才會結束它：Windows／WSL 以 `taskkill` 結束（10 秒後仍在才加 `/F`），macOS 以 `osascript` 請它自行結束（逾時才 `pkill`），Linux 以 `pkill -TERM`（逾時才 `-KILL`）。比對的程式名稱取自實際偵測到的執行檔，WSL 會依序在各磁碟尋找 Windows 系統程式，不假設 C 槽。強制結束可能中斷正在執行的代理工作，因此預設關閉。
+
+`--update-locales` 會在啟動前更新外置熱詞庫：每天最多檢查一次、逾時 3 秒，已是同一個 commit 時略過下載，失敗也不影響啟動（檢查時間記在 `launch-state.json`）。
 
 `shortcut` 只建立「執行一次 `launch`」的捷徑，移除捷徑就完全移除：
 
 | 平台 | 產物 |
 | --- | --- |
 | Windows | 桌面 `.lnk`：Antigravity 圖示、最小化執行（不會閃黑窗）；單檔執行檔與 `node dist/cli.js` 皆可 |
-| WSL | 偵測到 Windows 側 Antigravity 時，在 Windows 桌面建立 `.lnk`，透過 `wsl.exe -d <發行版> -- … launch` 執行 |
+| WSL | 偵測到 Windows 側 Antigravity 時，在 Windows 桌面建立 `.lnk`，透過 `wsl.exe -d <發行版> -- … launch` 執行（`wsl.exe` 與 PowerShell 依 Windows 實際所在的磁碟偵測，不假設 C 槽） |
 | macOS | `~/Desktop/<名稱>.command`（可執行腳本） |
 | Linux | `~/.local/share/applications/antigravity-i18n.desktop`（應用程式選單） |
 
-選項：`--name`（顯示名稱，預設 `Antigravity (i18n)`）、`--lang`、`--path`（同時傳給 `launch`）、`--dir`（捷徑所在目錄）、`--force`（覆蓋或移除非本工具建立的同名檔案）。Windows 捷徑以 PowerShell `WScript.Shell` 建立，路徑與參數一律透過環境變數傳入固定腳本，不做字串拼接。圖形控制台也有「桌面捷徑」區塊可一鍵建立／移除。
+選項：`--name`（顯示名稱，預設 `Antigravity (i18n)`）、`--lang`、`--path`（同時傳給 `launch`）、`--dir`（捷徑所在目錄）、`--restart`／`--update-locales`（寫進捷徑的 `launch` 參數）、`--force`（覆蓋或移除非本工具建立的同名檔案）。Windows 捷徑以 PowerShell `WScript.Shell` 建立，路徑與參數一律透過環境變數傳入固定腳本，不做字串拼接。圖形控制台也有「桌面捷徑」區塊可一鍵建立／移除。
 
 > 透過 `npx` 執行時，捷徑會指向 npx 的暫存快取，快取被清除後會失效；建議改用單檔執行檔或 `npm install -g antigravity-i18n` 後再建立捷徑。
 
@@ -564,7 +590,8 @@ Electron / VS Code 的 bundle 裡，`"Off"`、`"Run"` 這類短字串常常同�
 ```
 ~/.antigravity-i18n/          # 可用環境變數 ANTIGRAVITY_I18N_HOME 覆寫
 ├── background.json           # 自訂背景圖設定（bg 指令）
-├── launch-state.json         # launch 的雜湊快取（只影響速度，刪除後會重新計算）
+├── runtime-pack.json         # 外置熱詞庫（update-locales；WSL 另外同步到 Windows 家目錄）
+├── launch-state.json         # launch 的雜湊快取與 --update-locales 檢查時間（只影響速度，刪除後會重新計算）
 ├── manifests/
 │   └── ide-1a2b3c4d5e6f.json # 每個安裝路徑一份
 └── backups/
@@ -614,17 +641,21 @@ src/
 │   ├── background.ts      # 背景圖設定：驗證、WSL 路徑轉換與鏡像
 │   ├── presets.ts         # 內建純 CSS 漸層預設（唯一來源，內嵌進掛鉤）
 │   ├── panel-i18n.ts      # Ctrl+Alt+B 面板自身的五語文案（唯一來源，內嵌進掛鉤）
-│   ├── launcher.ts        # 智慧啟動器：偵測更新、重新套用、跨平台啟動
+│   ├── launcher.ts        # 智慧啟動器：偵測更新、重新套用、--restart 行程控制、跨平台啟動
 │   ├── shortcut.ts        # 跨平台桌面捷徑（.lnk / .command / .desktop）
+│   ├── hot-locales.ts     # 外置熱詞庫：下載、驗證、寫入與 WSL 鏡像（update-locales）
+│   ├── scan.ts            # 新版掃描（scan:antigravity）：自訂協定、靜態替換、Hub 新字串
 │   └── rules.ts           # 全域規則
 ├── runtime/
 │   ├── overlay.ts         # 注入 renderer 的 DOM 翻譯 runtime（零依賴、自足）
+│   ├── pack.ts            # 外置熱詞庫：格式驗證與主行程讀取（序列化進掛鉤）
 │   ├── background.ts      # 背景圖：主行程讀取設定 + renderer 注入圖層（皆序列化進掛鉤）
 │   └── panel.ts           # 介面內背景設定面板（Ctrl+Alt+B、IndexedDB 持久化、未翻譯掃描）
 ├── ui/                    # 本機圖形控制台（server.ts、html.ts、actions.ts，零相依套件）
-└── commands/              # status / apply / restore / rules / bg / launch / shortcut / ui / validate
+└── commands/              # status / apply / restore / rules / bg / launch / shortcut / ui / update-locales / validate
 locales/                   # 詞庫（zh-TW、zh-CN、ja、ko 各 7 個模組）
-tests/                     # vitest 單元測試
+scripts/                   # 單檔打包、冒煙測試、新版掃描（scan-antigravity.mjs）
+tests/                     # vitest 單元測試（全域禁止連網）
 ```
 
 ## 🤝 貢獻詞庫
@@ -632,7 +663,7 @@ tests/                     # vitest 單元測試
 看到沒被翻譯或翻錯的字串，歡迎一起補上：
 
 1. **最快的方式**：在 Antigravity 裡按 `Ctrl + Alt + B` →「掃描本頁」→「複製 JSON」，再按「前往 GitHub 回報」，把 JSON 貼進 [缺少翻譯的 Issue 範本](https://github.com/Carinoasd/antigravity-i18n/issues/new?template=missing-translation.yml)。
-2. **直接發 PR**：修改 `locales/<語系>/<模組>.json`，**四個語系同時加上相同的 key**（key 必須與介面上的英文完全相同），執行 `node dist/cli.js validate` 確認 0 錯誤後送出。
+2. **直接發 PR**：修改 `locales/<語系>/<模組>.json`，**四個語系同時加上相同的 key**（key 必須與介面上的英文完全相同），執行 `node dist/cli.js validate` 確認 0 錯誤後送出。合併到 `main` 後，使用者執行 `update-locales` 就能取得，不必等新版本。
 3. 用語規範（例如 zh-TW 用「設定」、zh-CN 用「设置」）與 PR 檢查清單請見 [CONTRIBUTING.md](./CONTRIBUTING.md#翻譯用語規範)。
 
 各版本的變更請見 [CHANGELOG.md](./CHANGELOG.md)。
@@ -647,6 +678,14 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-linux-x64   # 依平台調整檔�
 ```
 
 推送 `v*` tag（必須與 `package.json` 的版本一致）會由 GitHub Actions 在三平台打包、冒煙測試，並自動建立附有 `SHA256SUMS.txt` 的 Release。
+
+Antigravity 升級後，先跑一次新版掃描（唯讀，數秒內完成）：檢查掛鉤需要排除的新協定、靜態替換是否誤傷程式邏輯，並列出 Hub 前端尚未翻譯的新字串。
+
+```bash
+npm run build
+npm run scan:antigravity                                        # 自動偵測本機的 Antigravity
+npm run scan:antigravity -- --path <安裝資料夾> --out scan/report.json   # 另外輸出 report.todo.json 待翻譯範本
+```
 
 開發規範、繁簡用語準則與分支協作原則請見 [AGENTS.md](./AGENTS.md)（Claude Code 透過 `CLAUDE.md` 引用同一份）。
 

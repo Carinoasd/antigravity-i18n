@@ -96,5 +96,8 @@
   "Don't Allow": "허용 안 함",
   "Microphone access": "마이크 액세스",
   "Try again": "다시 시도",
-  "Refresh": "새로고침"
+  "Refresh": "새로고침",
+  "Review in Hub": "Hub에서 검토",
+  "Deny && Stop": "거부 및 중지",
+  "Stop all agents": "모든 에이전트 중지"
 }

@@ -96,5 +96,8 @@
   "Don't Allow": "許可しない",
   "Microphone access": "マイクへのアクセス",
   "Try again": "再試行",
-  "Refresh": "更新"
+  "Refresh": "更新",
+  "Review in Hub": "Hub で確認",
+  "Deny && Stop": "拒否して停止",
+  "Stop all agents": "すべてのエージェントを停止"
 }

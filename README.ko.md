@@ -85,7 +85,8 @@ npx github:Carinoasd/antigravity-i18n
 - 🔒 수정 전에 모든 파일의 SHA-256을 계산해 백업하고 매니페스트에 기록하므로 **원클릭으로 완벽하게 복원**할 수 있습니다
 - 🧪 `--dry-run`으로 일치 건수와 적용률을 미리 확인할 수 있고, 파일은 전혀 건드리지 않습니다
 - 🎛️ **앱 내 패널**(`Ctrl + Alt + B`): 배경, 배경화면 컬렉션과 슬라이드쇼, 외관 미세 조정, 5개 언어 즉시 전환, 미번역 검사까지 모두 재시작 없이 반영
-- 🚀 **스마트 런처와 바탕 화면 바로 가기**: 공식 자동 업데이트 뒤에도 한국어를 자동으로 복구하며, 상주 프로세스는 없습니다(메모리 0 MB)
+- 🚀 **스마트 런처와 바탕 화면 바로 가기**: 공식 자동 업데이트 뒤에도 한국어를 자동으로 복구하며, 상주 프로세스는 없습니다(메모리 0 MB). `--restart`는 파일을 잠근 Antigravity를 종료한 뒤 다시 적용하고, `--update-locales`는 사전을 하루에 한 번 자동으로 업데이트합니다
+- 🔥 **핫 사전**(App): `update-locales`로 최신 사전을 내려받습니다. 번역 추가·수정에 새 버전이 필요 없고, `app.asar` 재적용이나 Antigravity 종료도 필요 없습니다(창을 다시 로드하면 반영)
 - 🪶 **무침투 모드**: 전역 규칙만 추가해 AI가 한국어로 답하도록 하며, 앱 파일은 전혀 수정하지 않습니다
 - 🎨 **배경 전용 모드**: `--lang none`으로 영어 UI를 유지한 채 배경과 패널만 추가
 - ✅ CI용 사전 검증 도구 내장 (4개 언어 키 일치, 자리표시자, 보호 용어, 번체·간체 용어 검사)
@@ -124,22 +125,39 @@ Antigravity는 자동 업데이트할 때마다 `app.asar`를 통째로 교체�
 antigravity-i18n shortcut install                          # launch를 실행하는 바탕 화면 바로 가기 만들기
 antigravity-i18n shortcut install --name "Antigravity 한국어" --lang ko
 antigravity-i18n launch                                    # 직접 실행해도 됩니다
+antigravity-i18n shortcut install --restart --update-locales   # 필요할 때 자동으로 다시 시작하고, 사전도 매일 업데이트
 ```
 
 | 상황 | `launch`의 동작 |
 | --- | --- |
 | `app.asar`가 지난번 적용 때와 같고 후크도 최신 | 바로 실행 (해시를 파일 크기와 수정 시각으로 캐시하므로 확인은 몇 밀리초) |
 | SHA-256이 바뀜(공식 업데이트 직후), 후크가 오래됨, 또는 `--lang`으로 다른 언어를 지정 | 새 원본 파일을 백업한 뒤 다시 적용하고 실행 |
-| Antigravity가 이미 실행 중이라 파일이 잠겨 있음 | 안내 메시지를 표시하고 이번 재적용만 건너뛴 뒤 그대로 실행 |
+| Antigravity가 이미 실행 중이라 파일이 잠겨 있음 | 안내 메시지를 표시하고 이번 재적용만 건너뛴 뒤 그대로 실행. `--restart`를 붙이면 Antigravity를 정상 종료하고(시간이 초과될 때만 강제 종료) 잠금이 풀릴 때까지 기다렸다가 다시 적용한 뒤 다시 실행합니다 |
 
 | 운영체제 | 바로 가기 |
 | --- | --- |
 | Windows | 바탕 화면 `.lnk` (Antigravity 아이콘 사용, 최소화 상태로 실행해 검은 창이 깜박이지 않음) |
-| WSL | Windows 쪽에 Antigravity가 설치되어 있으면 Windows 바탕 화면에 `.lnk`를 만들고 `wsl.exe -d <배포판> -- … launch`로 실행 |
+| WSL | Windows 쪽에 Antigravity가 설치되어 있으면 Windows 바탕 화면에 `.lnk`를 만들고 `wsl.exe -d <배포판> -- … launch`로 실행(`wsl.exe`와 PowerShell은 Windows가 설치된 드라이브에서 찾으며 C 드라이브를 가정하지 않음) |
 | macOS | `~/Desktop/<이름>.command` |
 | Linux | `~/.local/share/applications/antigravity-i18n.desktop` |
 
 제어판의 "바탕 화면 바로 가기" 영역에서도 만들 수 있습니다. `npx`로 실행 중이라면 바로 가기가 npx의 임시 캐시를 가리키므로 캐시가 지워지면 쓸 수 없게 됩니다. 단일 실행 파일이나 전역 설치를 권장합니다.
+
+`--restart`는 다시 적용해야 하고 Antigravity가 실행 중일 때만 동작합니다(Windows／WSL은 `taskkill`, macOS는 `osascript`, Linux는 `pkill`). 강제 종료하면 실행 중인 에이전트 작업이 중단될 수 있어 기본값은 꺼져 있습니다.
+
+## 🔥 핫 사전: `update-locales`
+
+사전 PR이 `main`에 병합되면 `update-locales`를 한 번 실행하는 것만으로 App 번역이 업데이트됩니다. 새 버전 설치, 단일 실행 파일 재빌드, Antigravity 종료, `app.asar` 재적용은 모두 필요 없습니다(창을 다시 로드하면 반영됩니다).
+
+```bash
+antigravity-i18n update-locales                      # GitHub main 최신 커밋의 사전 받기
+antigravity-i18n update-locales --source ./locales   # 로컬이나 PR의 사전 시험하기
+antigravity-i18n update-locales --clear              # 외부 사전을 지우고 app.asar 내장 사전으로 되돌리기
+```
+
+- 받은 사전은 CI와 같은 규칙으로 검증하고, 모두 통과해야 `~/.antigravity-i18n/runtime-pack.json`에 저장합니다(WSL에서는 Windows 홈에도 미러링)
+- App 후크 v9가 창을 열 때마다 읽어 내장 번역을 항목별로 덮어씁니다. 파일이 없거나 손상되면 자동으로 내장 사전으로 돌아갑니다
+- 실행 중 번역에만 적용되며, 기본 메뉴와 대화 상자는 `app.asar` 내장 사전을 그대로 사용합니다
 
 ## 🔒 안전한 백업과 복원
 
@@ -181,8 +199,9 @@ antigravity-i18n rules install --lang ko         # 무침투 모드: AI 답변�
 | `restore [--target ...] [--path <폴더>] [--force]` | 백업의 SHA-256을 검증하고 바이트 단위로 복원합니다 |
 | `rules <install\|remove\|status> [--lang <zh-TW\|zh-CN\|ja\|ko>]` | `~/.gemini/config/rules/language-<언어>.md`(`trigger: always_on`)를 관리합니다 |
 | `bg set <이미지>` / `bg preset <이름>` / `bg presets` / `bg on\|off\|clear\|status` | 배경 꾸미기(`--opacity`, `--blur`, `--size`, `--position`, `--mode overlay\|underlay`, `--tint`) |
-| `launch [--lang <언어>] [--path <폴더>] [--no-reapply]` | 스마트 런처: 공식 업데이트 뒤라면 다시 적용한 다음 Antigravity를 실행하고 곧바로 종료합니다 |
-| `shortcut <install\|remove\|status> [--name <이름>] [--lang ...] [--path <폴더>] [--dir <폴더>] [--force]` | `launch`를 실행하는 바탕 화면 바로 가기를 만들거나 삭제합니다 |
+| `launch [--lang <언어>] [--path <폴더>] [--no-reapply] [--restart] [--update-locales]` | 스마트 런처: 공식 업데이트 뒤라면 다시 적용한 다음 Antigravity를 실행하고 곧바로 종료합니다 |
+| `shortcut <install\|remove\|status> [--name <이름>] [--lang ...] [--path <폴더>] [--dir <폴더>] [--force] [--restart] [--update-locales]` | `launch`를 실행하는 바탕 화면 바로 가기를 만들거나 삭제합니다 |
+| `update-locales [--source <URL\|폴더>] [--clear]` | 핫 사전을 업데이트하거나 제거합니다(새 버전·재적용 불필요) |
 | `validate` | CI용 사전 검증 (종료 코드 0 / 1) |
 
 이 도구를 업데이트한 뒤에는 `launch`(또는 바로 가기)로 Antigravity를 한 번 실행하거나 `antigravity-i18n apply --target app --lang ko --force`를 실행해 App 후크를 갱신하세요(필요할 때는 `status`가 알려 줍니다).
@@ -203,7 +222,7 @@ macOS에서는 앱 내용을 수정하면 코드 서명이 무효가 됩니다. 
 번역되지 않았거나 어색한 문구를 발견하면 알려 주세요.
 
 1. **가장 간단한 방법**: Antigravity에서 `Ctrl + Alt + B` → "이 페이지 검사" → "JSON 복사"를 차례로 누른 뒤, "GitHub에 신고"로 열리는 [미번역 신고 양식](https://github.com/Carinoasd/antigravity-i18n/issues/new?template=missing-translation.yml)에 JSON을 붙여 넣으세요.
-2. **Pull Request 보내기**: `locales/<언어>/<모듈>.json`을 수정하고 **4개 언어 모두에 같은 키를 추가**하세요(키는 화면에 표시되는 영어와 정확히 같아야 합니다). `node dist/cli.js validate`를 실행해 오류가 0건인지 확인한 뒤 보내 주세요.
+2. **Pull Request 보내기**: `locales/<언어>/<모듈>.json`을 수정하고 **4개 언어 모두에 같은 키를 추가**하세요(키는 화면에 표시되는 영어와 정확히 같아야 합니다). `node dist/cli.js validate`를 실행해 오류가 0건인지 확인한 뒤 보내 주세요. `main`에 병합된 사전은 사용자가 `update-locales`를 실행하기만 하면 받을 수 있습니다(새 버전을 기다릴 필요가 없습니다).
 3. 용어 규칙과 PR 체크리스트는 [CONTRIBUTING.md](./CONTRIBUTING.md)에 정리되어 있습니다.
 
 ## 더 알아보기

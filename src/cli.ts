@@ -17,6 +17,7 @@ import { rulesCommand } from './commands/rules.js';
 import { shortcutCommand } from './commands/shortcut.js';
 import { statusCommand } from './commands/status.js';
 import { launchInteractive, shouldLaunchUi, uiCommand } from './commands/ui.js';
+import { updateLocalesCommand } from './commands/update-locales.js';
 import { validateCommand } from './commands/validate.js';
 import { LocaleError, readToolVersion } from './core/locales.js';
 
@@ -143,17 +144,21 @@ program
   .addOption(new Option('-l, --lang <lang>', '重新套用時使用的語系：zh-TW | zh-CN | ja | ko | none（預設沿用上次套用的語系）'))
   .option('-p, --path <customPath>', '手動指定 App 安裝路徑')
   .option('--no-reapply', '不檢查、不重新套用，只啟動 Antigravity')
+  .option('--restart', '需要重新套用而 Antigravity 正在執行（含系統匣）時，先結束它、套用後再重新開啟（預設關閉）')
+  .option('--update-locales', '啟動前更新外置熱詞庫（每天最多一次、逾時 3 秒，失敗不影響啟動）')
   .addHelpText(
     'after',
     `
 流程：
   1. 讀取上次套用的 manifest，比對目前 app.asar 的 SHA-256（以檔案大小與修改時間快取，未變更時毫秒級跳過）
   2. 雜湊不同（官方剛自動更新）或掛鉤為舊版 → 備份新版原始檔後自動重新套用
-     Antigravity 已在執行而鎖住檔案時，只提示並略過本次重新套用，不影響啟動
+     Antigravity 已在執行而鎖住檔案時，只提示並略過本次重新套用，不影響啟動；
+     加上 --restart 時改為先正常結束 Antigravity（逾時才強制結束），等待解鎖後重新套用
   3. 以 detached 方式啟動 Antigravity，本工具立即結束（0 MB 常駐記憶體）
 
 範例：
   $ antigravity-i18n launch
+  $ antigravity-i18n launch --restart --update-locales
   $ antigravity-i18n launch --lang zh-CN
   $ antigravity-i18n launch --path "/Applications/Antigravity App.app" --no-reapply
 
@@ -170,11 +175,14 @@ program
   .option('-p, --path <customPath>', '手動指定 App 安裝路徑（同時傳給 launch）')
   .option('--dir <dir>', '捷徑所在目錄（預設為桌面；Linux 為 ~/.local/share/applications）')
   .option('-f, --force', '覆蓋或移除非本工具建立的同名檔案')
+  .option('--restart', '捷徑啟動時加上 launch --restart（需要重新套用時自動結束並重新開啟 Antigravity）')
+  .option('--update-locales', '捷徑啟動時加上 launch --update-locales（每天最多自動更新一次外置熱詞庫）')
   .addHelpText(
     'after',
     `
 範例：
   $ antigravity-i18n shortcut install
+  $ antigravity-i18n shortcut install --restart --update-locales
   $ antigravity-i18n shortcut install --name "Antigravity 中文版" --lang zh-TW
   $ antigravity-i18n shortcut status
   $ antigravity-i18n shortcut remove
@@ -195,6 +203,31 @@ program
   .option('--port <n>', '監聽的埠號；0 表示自動挑選可用埠', '0')
   .option('--no-open', '不要自動開啟瀏覽器，只顯示網址')
   .action(async (opts) => run(() => uiCommand(opts)));
+
+program
+  .command('update-locales')
+  .description('下載最新詞庫成為外置熱詞庫：App 的介面翻譯免升版、免重新套用 app.asar、免關閉 Antigravity 即可更新')
+  .option('-s, --source <urlOrDir>', '詞庫來源：https 網址（指向 locales/ 目錄）或本機 locales 目錄（預設為 GitHub main 最新 commit）')
+  .option('--clear', '移除外置熱詞庫，改回 app.asar 內建詞庫')
+  .addHelpText(
+    'after',
+    `
+說明：
+  1. 預設先取得 GitHub Carinoasd/antigravity-i18n main 的最新 commit，再下載同一個 commit 的 App 詞庫
+  2. 以與 CI 相同的規則驗證（key 一致、佔位符、保護詞、繁簡用語），全部通過才寫入
+     ~/.antigravity-i18n/runtime-pack.json（遵守 ANTIGRAVITY_I18N_HOME；WSL 另外同步到 Windows 家目錄）
+  3. App 主行程掛鉤 v9 每次載入視窗時讀取它，逐條覆蓋內建譯文；檔案無效時自動退回內建詞庫
+  外置詞庫只影響執行期翻譯；原生選單、對話框等靜態字串仍以 app.asar 內建詞庫為準
+
+範例：
+  $ antigravity-i18n update-locales
+  $ antigravity-i18n update-locales --source https://raw.githubusercontent.com/<帳號>/antigravity-i18n/<分支>/locales
+  $ antigravity-i18n update-locales --source ./locales
+  $ antigravity-i18n update-locales --clear
+
+啟動時自動更新（每天最多一次）：antigravity-i18n launch --update-locales`,
+  )
+  .action(async (opts) => run(() => updateLocalesCommand(opts)));
 
 program
   .command('validate')

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defaultPathEnv, isWsl } from '../config/paths.js';
+import { defaultPathEnv, findWslWindowsTool, isWsl } from '../config/paths.js';
 import type { ApplyLang } from '../types.js';
 import { resolveWindowsHome, windowsToWslPath, wslToWindowsPath } from './background.js';
 import { isStandalone } from './embedded.js';
@@ -181,9 +181,10 @@ export function resolveWindowsDesktop(env: Pick<ShortcutEnv, 'platform' | 'wsl' 
     const ps = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     cmd = env.exists(ps) ? ps : 'powershell.exe';
   } else {
-    const ps = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
-    cmd = env.exists(ps) ? ps : 'powershell.exe';
-    cwd = env.exists('/mnt/c') ? '/mnt/c' : undefined;
+    // 依序在各磁碟尋找 Windows PowerShell（不假設 C 槽），並以該磁碟為工作目錄；找不到時交給 PATH
+    const ps = findWslWindowsTool(WSL_POWERSHELL, env.exists);
+    cmd = ps ? ps.path : 'powershell.exe';
+    cwd = ps?.drive;
   }
   const r = env.run(cmd, args, { env: env.env, cwd });
   if (r.error || r.status !== 0) return null;
@@ -227,6 +228,10 @@ export interface ShortcutOptions {
   dir?: string;
   /** 覆蓋或移除非本工具建立的同名檔案 */
   force?: boolean;
+  /** 捷徑啟動時加上 launch --restart */
+  restart?: boolean;
+  /** 捷徑啟動時加上 launch --update-locales */
+  updateLocales?: boolean;
 }
 
 /** Windows 的 .lnk 內容（全部透過環境變數傳給 PowerShell） */
@@ -260,6 +265,11 @@ function pickDesktop(base: string, lib: path.PlatformPath, exists: (p: string) =
   return exists(oneDrive) ? oneDrive : plain;
 }
 
+/** WSL 中 Windows PowerShell 的位置（相對於 <磁碟>/Windows/System32） */
+const WSL_POWERSHELL = 'WindowsPowerShell/v1.0/powershell.exe';
+/** WSL 找不到 wsl.exe 時的捷徑目標：由建立捷徑的 Windows PowerShell 展開 %SystemRoot% */
+export const WSL_EXE_FALLBACK = '%SystemRoot%\\System32\\wsl.exe';
+
 /** 絕對路徑原樣使用，相對路徑以目前目錄為基準 */
 function absDir(dir: string, lib: path.PlatformPath): string {
   return lib.isAbsolute(dir) || path.isAbsolute(dir) ? lib.normalize(dir) : lib.resolve(dir);
@@ -269,6 +279,8 @@ function launchArgs(opts: ShortcutOptions, lib: path.PlatformPath): string[] {
   const out = ['launch'];
   if (opts.lang) out.push('--lang', opts.lang);
   if (opts.path) out.push('--path', absDir(opts.path, lib));
+  if (opts.restart) out.push('--restart');
+  if (opts.updateLocales) out.push('--update-locales');
   return out;
 }
 
@@ -334,6 +346,8 @@ export function planShortcut(opts: ShortcutOptions, env: ShortcutEnv, installRoo
     const exe = findWindowsExe(installRoot, env.exists, path.posix);
     const winExe = exe.found ? wslToWindowsPath(exe.exe) : null;
     const winHomeWin = winHome ? wslToWindowsPath(winHome) : null;
+    const wslTool = findWslWindowsTool('wsl.exe', env.exists);
+    const wslExe = (wslTool && wslToWindowsPath(wslTool.path)) || WSL_EXE_FALLBACK;
     return {
       kind: 'wsl-lnk',
       name,
@@ -341,9 +355,10 @@ export function planShortcut(opts: ShortcutOptions, env: ShortcutEnv, installRoo
       argv: ['wsl.exe', '-d', distro, '--', ...linuxArgv],
       lnk: {
         file: winFile,
-        target: 'C:\\Windows\\System32\\wsl.exe',
+        // wsl.exe 不假設在 C 槽：WSL 中找得到就用實際路徑，否則交給 Windows 端展開 %SystemRoot%
+        target: wslExe,
         arguments: `${joinWindowsArgs(['-d', distro, '--'])} ${linuxArgv.map(quotePosixArg).join(' ')}`,
-        workingDirectory: winHomeWin ?? 'C:\\Windows\\System32',
+        workingDirectory: winHomeWin ?? path.win32.dirname(winFile),
         icon: winExe ? `${winExe},0` : undefined,
         description: `${name} — ${SHORTCUT_MARKER}`,
       },
@@ -401,7 +416,8 @@ export const LNK_SCRIPT = [
   '$dir = Split-Path -Parent $env:AGI18N_SC_FILE',
   'if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }',
   '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:AGI18N_SC_FILE)',
-  '$s.TargetPath = $env:AGI18N_SC_TARGET',
+  // 目標一律由本工具產生、不含使用者輸入：展開 %SystemRoot%，讓 Windows 不在 C 槽時也正確
+  '$s.TargetPath = [Environment]::ExpandEnvironmentVariables($env:AGI18N_SC_TARGET)',
   '$s.Arguments = $env:AGI18N_SC_ARGS',
   '$s.WorkingDirectory = $env:AGI18N_SC_CWD',
   'if ($env:AGI18N_SC_ICON) { $s.IconLocation = $env:AGI18N_SC_ICON }',
@@ -432,8 +448,8 @@ export function powershellInvocation(lnk: LnkSpec, env: ShortcutEnv): { cmd: str
   // WSL：環境變數必須列在 WSLENV 才會傳給 Windows 行程（不做路徑轉換，值已是 Windows 形式）
   const prev = env.env.WSLENV ? `${env.env.WSLENV}:` : '';
   childEnv.WSLENV = `${prev}${LNK_ENV_NAMES.join(':')}`;
-  const ps = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
-  return { cmd: env.exists(ps) ? ps : 'powershell.exe', args, env: childEnv, cwd: env.exists('/mnt/c') ? '/mnt/c' : undefined };
+  const ps = findWslWindowsTool(WSL_POWERSHELL, env.exists);
+  return { cmd: ps ? ps.path : 'powershell.exe', args, env: childEnv, cwd: ps?.drive };
 }
 
 /** 檔案是否為本工具建立的捷徑 */

@@ -73,6 +73,18 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-<平台>-<架構>
     使用者提供的路徑、名稱與參數**一律透過環境變數**傳入（WSL 另外列進 `WSLENV`），不可拼接進 PowerShell 程式碼；
     `.command` / `.desktop` 的參數分別以 POSIX 與 freedesktop 規則加引號，並拒絕換行與控制字元。
     捷徑帶有標記，移除與覆蓋時只處理本工具建立的檔案（除非 `--force`）。測試一律注入暫存目錄與假的 runner / spawn。
+  - `src/core/hot-locales.ts`：外置熱詞庫（`update-locales`）。預設先以 GitHub API 取得 `main` 最新 commit，再下載**同一個 commit** 的 App 模組四語詞庫與保護詞清單；
+    以 `validateLocales(dir, { modules })` 全部通過才以 `buildRuntimePack()` 組成 `runtime-pack.json`，原子寫入並鏡像到 Windows 家目錄。
+    `fetch` 必須可注入；整體逾時與單檔 2 MB 上限不可移除。外置詞庫只影響執行期翻譯，不改動 app.asar。
+  - `src/runtime/pack.ts`：外置熱詞庫的格式驗證（`normalizeRuntimePack`，掛鉤與 CLI 共用同一份）與主行程讀取（`readExternalPack`，以 mtime／size 快取）。
+    兩者都內嵌進掛鉤，遵守下方 `src/runtime/` 的規則。掛鉤把有效的外置詞庫以 `globalThis.__ANTIGRAVITY_I18N_EXTERNAL_PACK__` 接在 runtime 前一起注入，
+    overlay 讀取後立即刪除；合併規則固定為「外置逐條覆蓋內建、外置沒有的沿用內建」。檔案不存在、損毀或格式不符一律退回內建詞庫，絕不拋錯。
+  - `launch --restart`（`src/core/launcher.ts`）：只在需要重新套用、且 Antigravity 正在執行時才結束它（先正常結束，逾時才強制）；
+    行程名稱取自實際偵測到的執行檔或 `.app`，所有指令經可注入的 `ProcessRunner` 執行，測試絕不可真的結束本機程式。
+    `launch --update-locales` 每天最多檢查一次（時間記在 `launch-state.json`）、逾時 3 秒，失敗不得影響啟動。
+  - `src/core/scan.ts` 與 `scripts/scan-antigravity.mjs`：維護者用的新版掃描（`npm run scan:antigravity`），全程唯讀。
+    靜態替換的檔案範圍（`isAsarContent`）與翻譯器必須與 `apply` 相同，詞條數與替換處數才會一致（測試會比對）；
+    `onReplace` 只用來觀察實際替換的位置，不可改變替換結果。
 - **`src/runtime/` 的特殊規則**：這裡的函式會被 `toString()` 序列化，內嵌進主行程掛鉤或注入頁面，因此
   - 必須完全自足：不可引用模組層級變數、import 或其他函式
   - 零依賴，只用瀏覽器內建 API
@@ -97,6 +109,9 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-<平台>-<架構>
   - 單檔模式下詞庫與版本來自內嵌資源（`src/core/embedded.ts`，build 時以 `define` 注入 `__AGI18N_EMBEDDED__`），詞庫目錄為虛擬的 `<embedded>/locales`；新增需要讀取套件內檔案的功能時，必須同時支援內嵌模式。
   - 執行期相依套件必須能被 esbuild 打包；只在 Electron 中才存在的模組（`electron`、`original-fs`）列為 external。
   - 不帶參數啟動（例如雙擊執行檔）發生錯誤時，`launchInteractive()` 會印出訊息並等使用者按 Enter，不可移除。
+- **不可寫死使用者路徑或磁碟代號**：安裝位置、家目錄與桌面一律動態偵測，並允許 `--path`／`--dir` 覆寫；
+  WSL 呼叫 Windows 系統程式（cmd.exe、powershell.exe、tasklist.exe、taskkill.exe、wsl.exe）一律以 `findWslWindowsTool()` 依序在各磁碟尋找，
+  找不到時交給 PATH，或由 Windows 端展開 `%SystemRoot%`。
 - CLI 的使用者訊息使用繁體中文；程式碼識別字使用英文。
 
 ## 安全原則（不可違反）
@@ -109,6 +124,7 @@ npm run smoke:sea -- dist-sea/antigravity-i18n-<平台>-<架構>
 6. 測試只能操作暫存目錄，**不可**讀寫使用者真實的 Antigravity 安裝或家目錄。
    需要工具資料目錄時，設定 `ANTIGRAVITY_I18N_HOME` 指向暫存目錄；
    會觸發 WSL 鏡像的測試，另外設定 `ANTIGRAVITY_I18N_WIN_HOME`（或注入 `wsl` 參數），避免寫入真實的 Windows 家目錄。
+   測試絕不可連網：`tests/setup.ts` 會讓全域 `fetch` 直接報錯，需要網路的功能（例如 `update-locales`）一律注入假的 fetch。
 7. 使用者提供的值寫進 CSS / JS 前必須驗證（例如背景圖 `--position` 只允許安全字元），主行程讀取時再驗證一次。
 
 ## 詞庫與繁簡用語準則
@@ -157,14 +173,16 @@ src/cli.ts                 commander 入口（不可使用頂層 await）
 src/core/embedded.ts       單檔執行檔的內嵌資源（詞庫、版本）
 scripts/build-sea.mjs      單檔執行檔打包（esbuild + Node SEA + postject）
 scripts/smoke-sea.mjs      單檔執行檔冒煙測試（Release 與 PR CI 共用）
+scripts/scan-antigravity.mjs  新版掃描（npm run scan:antigravity，唯讀）
 .github/workflows/         ci.yml（PR）、sea.yml（三平台打包，可重用）、release.yml（v* tag 發布）
 src/types.ts               共用型別、語系／目標／模組常數
 src/config/paths.ts        各平台（含 WSL）安裝路徑偵測
-src/core/                  asar / locales / translator / backup / patcher / runtime / background / presets / panel-i18n / rules / errors / launcher / shortcut
+src/core/                  asar / locales / translator / backup / patcher / runtime / background / presets / panel-i18n / rules / errors / launcher / shortcut / hot-locales / scan
 src/runtime/overlay.ts     renderer 端 DOM 翻譯 runtime
+src/runtime/pack.ts        外置熱詞庫：格式驗證與主行程讀取（內嵌進掛鉤）
 src/runtime/background.ts  背景圖：主行程讀取 + renderer 注入
 src/runtime/panel.ts       介面內背景設定面板（Ctrl+Alt+B）
-src/commands/              status / apply / restore / rules / bg / launch / shortcut / ui / validate
+src/commands/              status / apply / restore / rules / bg / launch / shortcut / ui / update-locales / validate
 src/ui/                    本機圖形控制台：server / actions / html（零相依套件）
 locales/                   zh-TW、zh-CN、ja、ko 各 7 個模組 + protected-terms.json
 tests/                     vitest 單元測試（runtime 測試使用 jsdom，面板持久化測試使用 fake-indexeddb）

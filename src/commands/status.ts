@@ -5,6 +5,7 @@ import { rulesStatus } from '../core/rules.js';
 import { TARGET_IDS, TARGET_LABELS } from '../types.js';
 import { hookHint, printBackgroundStatus } from './bg.js';
 import { getToolHome, langLabel, pct, resolveTargets, sym, userHome } from './common.js';
+import { printHotLocalesStatus } from './update-locales.js';
 
 export interface StatusOptions {
   path?: string;
@@ -94,6 +95,9 @@ export async function statusCommand(opts: StatusOptions = {}): Promise<number> {
     printBackgroundStatus(home, '  ');
     const hint = hookHint(home);
     if (hint && listManifests(home, 'app').length > 0) console.log(`  ${sym.warn} ${pc.yellow(hint)}`);
+    console.log();
+    console.log(pc.bold('■ 外置熱詞庫（App）'));
+    printHotLocalesStatus(home, '  ');
     console.log();
   }
 

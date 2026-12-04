@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { RequestError, collectStatus, runApply, runBg, runBgUpload, runRestore, runRules, runShortcut, toFriendly, type ActionContext } from './actions.js';
+import { RequestError, collectStatus, runApply, runBg, runBgUpload, runLocales, runRestore, runRules, runShortcut, toFriendly, type ActionContext } from './actions.js';
 import { MAX_IMAGE_BYTES } from '../core/background.js';
 import { renderUiHtml } from './html.js';
 import { HOOK_VERSION } from '../core/runtime.js';
@@ -120,6 +120,7 @@ export async function startUiServer(opts: UiServerOptions): Promise<UiServer> {
     wsl: opts.wsl,
     archiver: opts.archiver,
     shortcutEnv: opts.shortcutEnv,
+    fetch: opts.fetch,
   };
   let port = 0;
   let busy = false;
@@ -197,6 +198,10 @@ export async function startUiServer(opts: UiServerOptions): Promise<UiServer> {
         }
         case 'POST /api/rules':
           return reply(200, runRules(ctx, await readJson(req)));
+        case 'POST /api/locales': {
+          const body = await readJson(req);
+          return reply(200, await exclusive(() => runLocales(ctx, body)));
+        }
         case 'GET /api/shortcut':
           return reply(
             200,

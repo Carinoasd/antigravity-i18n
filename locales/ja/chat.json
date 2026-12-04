@@ -238,5 +238,21 @@
   "Failed to continue": "続行に失敗しました",
   "Failed to export artifact": "アーティファクトのエクスポートに失敗しました",
   "Uploaded to Google Drive": "Google ドライブにアップロードしました",
-  "Invalid Media": "無効なメディア"
+  "Invalid Media": "無効なメディア",
+  "Queued for delivery to the agent": "エージェントへの配信待ちキューに追加済み",
+  "Delivered to agent": "エージェントに配信済み",
+  "Voice dictation error": "音声入力エラー",
+  "Misheard me": "聞き間違いがあった",
+  "Made things up": "事実でない内容を作った",
+  "Too wordy": "長すぎる",
+  "Too slow": "遅すぎる",
+  "Didn't do it": "実行されなかった",
+  "Call dropped": "通話が切れた",
+  "Cut me off": "話を遮られた",
+  "Got it done": "うまく完了した",
+  "Clear answers": "回答がわかりやすい",
+  "Understood me": "意図を正確に理解した",
+  "Accurate": "正確",
+  "Natural voice": "自然な音声",
+  "Fast replies": "返信が速い"
 }

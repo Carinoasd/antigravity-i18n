@@ -189,8 +189,12 @@ export interface ValidationReport {
   ok: boolean;
 }
 
-/** CI 用詞庫驗證器 */
-export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
+/**
+ * CI 用詞庫驗證器。
+ * @param opts.modules 只驗證指定的模組（預設全部）；`update-locales` 只下載 App 用到的模組時使用
+ */
+export function validateLocales(dir = defaultLocalesDir(), opts: { modules?: readonly LocaleModule[] } = {}): ValidationReport {
+  const modules = opts.modules ?? LOCALE_MODULES;
   const issues: ValidationIssue[] = [];
   const keyCount = Object.fromEntries(LANGS.map((l) => [l, 0])) as Record<Lang, number>;
   const rel = (f: string): string => path.relative(dir, f).split(path.sep).join('/');
@@ -209,7 +213,7 @@ export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
   const loaded: Partial<Record<Lang, Partial<Record<LocaleModule, Dictionary>>>> = {};
   for (const lang of LANGS) {
     loaded[lang] = {};
-    for (const mod of LOCALE_MODULES) {
+    for (const mod of modules) {
       const file = moduleFile(dir, lang, mod);
       try {
         const dict = loadModule(dir, lang, mod);
@@ -243,7 +247,7 @@ export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
 
   // 所有語系與基準語系（zh-TW）的 key 必須完全一致
   const baseLang: Lang = 'zh-TW';
-  for (const mod of LOCALE_MODULES) {
+  for (const mod of modules) {
     const base = loaded[baseLang]?.[mod];
     if (!base) continue;
     for (const lang of LANGS) {
@@ -264,9 +268,9 @@ export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
   // 同一對模組可能同時屬於多個目標（例如 settings 與 chat 同在 app、ide），同一組衝突只回報一次。
   for (const lang of LANGS) {
     const reported = new Set<string>();
-    for (const modules of Object.values(TARGET_MODULES)) {
+    for (const targetModules of Object.values(TARGET_MODULES)) {
       const seen = new Map<string, { mod: LocaleModule; value: string }>();
-      for (const mod of modules) {
+      for (const mod of targetModules) {
         for (const [k, v] of Object.entries(loaded[lang]?.[mod] ?? {})) {
           const prev = seen.get(k);
           if (!prev) {
@@ -287,7 +291,7 @@ export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
   return {
     issues,
     keyCount,
-    moduleCount: LOCALE_MODULES.length,
+    moduleCount: modules.length,
     ok: !issues.some((i) => i.level === 'error'),
   };
 }

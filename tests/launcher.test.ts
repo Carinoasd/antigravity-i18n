@@ -8,9 +8,11 @@ import { launchCommand } from '../src/commands/launch.js';
 import { detectTarget } from '../src/config/paths.js';
 import { manifestPathFor, readManifest, sha256File, writeManifest } from '../src/core/backup.js';
 import { FileLockError } from '../src/core/errors.js';
+import { writeRuntimePack } from '../src/core/hot-locales.js';
 import {
   LAUNCH_STATE_FILE,
   LaunchError,
+  appProcessFor,
   cachedSha256,
   checkReapply,
   findWindowsExe,
@@ -21,6 +23,7 @@ import {
   type ChildLike,
   type LaunchDeps,
   type LaunchEnv,
+  type ProcessRunner,
   type Spawn,
   type SpawnOptionsLike,
 } from '../src/core/launcher.js';
@@ -152,6 +155,17 @@ describe('launch：平台啟動指令（純函式）', () => {
     expect(c.waitForExit).toBe(true);
     // 非 WSL 的 Linux 不會走 cmd.exe
     expect(() => launchCommandFor(root, { ...env, wsl: false })).toThrow(LaunchError);
+  });
+
+  it('WSL：不假設 Windows 裝在 C 槽（D 槽系統、E 槽安裝），找不到系統程式時交給 PATH', () => {
+    const root = '/mnt/e/Apps/Antigravity';
+    const c = launchCommandFor(root, { platform: 'linux', wsl: true, exists: has(`${root}/Antigravity.exe`, '/mnt/d/Windows/System32/cmd.exe') });
+    expect(c.cmd).toBe('/mnt/d/Windows/System32/cmd.exe');
+    expect(c.cwd).toBe('/mnt/d');
+    expect(c.args.at(-1)).toBe('E:\\Apps\\Antigravity\\Antigravity.exe');
+    const viaPath = launchCommandFor(root, { platform: 'linux', wsl: true, exists: has(`${root}/Antigravity.exe`) });
+    expect(viaPath.cmd).toBe('cmd.exe');
+    expect(viaPath.cwd).toBeUndefined();
   });
 
   it('WSL：路徑含 cmd.exe 特殊字元時拒絕啟動（防止指令注入）', () => {
@@ -403,5 +417,185 @@ describe('launch：智慧啟動流程', () => {
     expect(resolveLaunchTarget({ toolHome: home, detect }, path.join(dir, 'nope'))).toBeNull();
     const r = await smartLaunch({}, deps(root, { detect }));
     expect(r.status).toBe('up-to-date');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+
+/** 假的指令執行器：記錄呼叫並模擬 Antigravity 是否仍在執行（絕不真的結束本機程式） */
+function fakeRunner(o: { exitOn: 'graceful' | 'force' | 'never'; running?: boolean }) {
+  let running = o.running ?? true;
+  const calls: string[][] = [];
+  const run: ProcessRunner = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (/tasklist/.test(cmd)) {
+      return { status: 0, stdout: running ? '"Antigravity.exe","4321","Console","1","120,000 K"\r\n' : 'INFO: No tasks are running which match the specified criteria.\r\n' };
+    }
+    if (cmd === 'pgrep') return { status: running ? 0 : 1, stdout: running ? '4321\n' : '' };
+    const forced = args.includes('/F') || args.includes('-KILL') || args.includes('-9');
+    if (o.exitOn === 'graceful' || (o.exitOn === 'force' && forced)) running = false;
+    return { status: 0, stdout: '' };
+  };
+  return { run, calls, isRunning: () => running };
+}
+const instant = async (): Promise<void> => undefined;
+const lockError = (): FileLockError =>
+  new FileLockError('EBUSY', '/x/app.asar', { code: 'EBUSY', title: '檔案正被 Antigravity 使用中，無法寫入', steps: ['關閉'] });
+
+describe('launch --restart：偵測與結束 Antigravity（注入假的 runner）', () => {
+  const has = (...files: string[]) => (p: string) => files.includes(p);
+
+  it('WSL（Windows 側安裝）：比對實際的執行檔名稱，tasklist／taskkill 依序在各磁碟尋找，不假設 C 槽', async () => {
+    const root = '/mnt/e/Apps/Antigravity';
+    const env: LaunchEnv = { platform: 'linux', wsl: true, exists: has(`${root}/Antigravity.exe`, '/mnt/d/Windows/System32/tasklist.exe', '/mnt/d/Windows/System32/taskkill.exe') };
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const proc = appProcessFor(root, env, { run: f.run, sleep: instant })!;
+    expect(proc.name).toBe('Antigravity.exe');
+    expect(await proc.stop()).toEqual({ stopped: true, forced: false });
+    expect(f.calls[0]).toEqual(['/mnt/d/Windows/System32/tasklist.exe', '/FI', 'IMAGENAME eq Antigravity.exe', '/FO', 'CSV', '/NH']);
+    expect(f.calls).toContainEqual(['/mnt/d/Windows/System32/taskkill.exe', '/IM', 'Antigravity.exe', '/T']);
+    expect(f.calls.some((c) => c.includes('/F'))).toBe(false);
+  });
+
+  it('Windows：正常結束逾時才 taskkill /F', async () => {
+    const env: LaunchEnv = { platform: 'win32', wsl: false, exists: (p) => p === 'D:\\Apps\\Antigravity\\Antigravity.exe' };
+    const f = fakeRunner({ exitOn: 'force' });
+    const proc = appProcessFor('D:\\Apps\\Antigravity', env, { run: f.run, sleep: instant, gracefulMs: 1000, pollMs: 500 })!;
+    expect(await proc.stop()).toEqual({ stopped: true, forced: true });
+    expect(f.calls).toContainEqual(['taskkill.exe', '/IM', 'Antigravity.exe', '/T']);
+    expect(f.calls).toContainEqual(['taskkill.exe', '/IM', 'Antigravity.exe', '/T', '/F']);
+  });
+
+  it('macOS：osascript 請 App 自行結束（名稱以參數傳入，不拼接進腳本），逾時才 pkill', async () => {
+    const f = fakeRunner({ exitOn: 'force' });
+    const proc = appProcessFor('/Applications/Antigravity.app', { platform: 'darwin', wsl: false, exists: () => true }, { run: f.run, sleep: instant, gracefulMs: 500, pollMs: 500 })!;
+    expect(proc.name).toBe('Antigravity');
+    expect((await proc.stop()).forced).toBe(true);
+    expect(f.calls).toContainEqual(['osascript', '-e', 'on run argv', '-e', 'tell application (item 1 of argv) to quit', '-e', 'end run', 'Antigravity']);
+    expect(f.calls).toContainEqual(['pkill', '-9', '-x', 'Antigravity']);
+  });
+
+  it('Linux：pgrep 偵測、pkill -TERM 結束，名稱取自實際偵測到的執行檔', async () => {
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const proc = appProcessFor('/opt/ag', { platform: 'linux', wsl: false, exists: has('/opt/ag/antigravity') }, { run: f.run, sleep: instant })!;
+    expect(proc.name).toBe('antigravity');
+    expect(await proc.stop()).toEqual({ stopped: true, forced: false });
+    expect(f.calls).toContainEqual(['pkill', '-TERM', '-x', 'antigravity']);
+  });
+
+  it('沒有在執行時不送出任何結束指令；找不到執行檔或名稱含特殊字元時不支援', async () => {
+    const f = fakeRunner({ exitOn: 'graceful', running: false });
+    const proc = appProcessFor('/opt/ag', { platform: 'linux', wsl: false, exists: has('/opt/ag/antigravity') }, { run: f.run, sleep: instant })!;
+    expect(await proc.stop()).toEqual({ stopped: true, forced: false });
+    expect(f.calls).toEqual([['pgrep', '-x', 'antigravity']]);
+    expect(appProcessFor('/opt/none', { platform: 'linux', wsl: false, exists: () => false }, { run: f.run, sleep: instant })).toBeNull();
+    expect(appProcessFor('/Applications/A;rm -rf.app', { platform: 'darwin', wsl: false, exists: () => true }, { run: f.run, sleep: instant })).toBeNull();
+  });
+});
+
+describe('launch --restart：智慧啟動流程', () => {
+  it('需要重新套用且 Antigravity 執行中：先結束、重新套用，再啟動', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    await makeApp('2.0.0');
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const d = deps(root, { run: f.run, sleep: instant });
+    const r = await smartLaunch({ restart: true }, d);
+    expect(r.status).toBe('reapplied');
+    expect(r.restart).toEqual({ stopped: true, forced: false });
+    expect(f.isRunning()).toBe(false);
+    expect(d.calls).toHaveLength(1);
+  });
+
+  it('偵測不到執行中、但檔案暫時仍被鎖定：等待解鎖後重試，不誤報已結束', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    await makeApp('2.0.0');
+    let n = 0;
+    const apply: typeof applyTarget = async (t, ctx) => {
+      if (n++ === 0) throw lockError();
+      return applyTarget(t, ctx);
+    };
+    const f = fakeRunner({ exitOn: 'graceful', running: false });
+    const r = await smartLaunch({ restart: true }, deps(root, { apply, run: f.run, sleep: instant }));
+    expect(r.status).toBe('reapplied');
+    expect(r.restart).toBeUndefined();
+    expect(n).toBe(2);
+  });
+
+  it('結束後仍無法解鎖：回報 locked，仍會啟動', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    await makeApp('2.0.0');
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const d = deps(root, { apply: async () => Promise.reject(lockError()), run: f.run, sleep: instant, restartTimeouts: { unlockMs: 2000, pollMs: 500 } });
+    const r = await smartLaunch({ restart: true }, d);
+    expect(r.status).toBe('locked');
+    expect(r.restart).toEqual({ stopped: true, forced: false });
+    expect(r.launched).toBe(true);
+  });
+
+  it('未加 --restart 時維持原本行為；不需要重新套用時即使加上 --restart 也不結束 Antigravity', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    const idle = fakeRunner({ exitOn: 'graceful' });
+    expect((await smartLaunch({ restart: true }, deps(root, { run: idle.run, sleep: instant }))).status).toBe('up-to-date');
+    expect(idle.calls).toEqual([]);
+    await makeApp('2.0.0');
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const r = await smartLaunch({}, deps(root, { apply: async () => Promise.reject(lockError()), run: f.run, sleep: instant }));
+    expect(r.status).toBe('locked');
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe('launch --update-locales：每天最多自動更新一次外置熱詞庫', () => {
+  it('第一次啟動時更新、24 小時內略過、超過 24 小時再檢查；檢查時間記在 launch-state.json', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    const update = vi.fn(async () => ({ status: 'updated' as const, entries: 12, source: 'github:x@1' }));
+    let now = new Date('2026-12-04T00:00:00Z');
+    const d = deps(root, { updateLocales: update, now: () => now });
+    expect((await smartLaunch({ updateLocales: true }, d)).locales).toEqual({ status: 'updated', entries: 12, source: 'github:x@1' });
+    expect(update).toHaveBeenCalledWith(undefined);
+    now = new Date('2026-12-04T20:00:00Z');
+    expect((await smartLaunch({ updateLocales: true }, d)).locales).toEqual({ status: 'skipped' });
+    now = new Date('2026-12-05T01:00:00Z');
+    await smartLaunch({ updateLocales: true }, d);
+    expect(update).toHaveBeenCalledTimes(2);
+    const state = JSON.parse(fs.readFileSync(path.join(home, LAUNCH_STATE_FILE), 'utf8')) as { localesCheckedAt: string; hashes: object };
+    expect(state.localesCheckedAt).toBe('2026-12-05T01:00:00.000Z');
+    expect(Object.keys(state.hashes).length).toBeGreaterThan(0);
+  });
+
+  it('已有外置詞庫時以其來源判斷是否略過下載；更新失敗（例如離線）不影響啟動；未指定時不檢查', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    writeRuntimePack(home, { schemaVersion: 1, updatedAt: '2026-12-04T00:00:00.000Z', source: 'github:Carinoasd/antigravity-i18n@abc', keys: ['Run'], langs: { 'zh-TW': ['執行'] } }, null);
+    const update = vi.fn(async () => Promise.reject(new Error('offline')));
+    const d = deps(root, { updateLocales: update });
+    const r = await smartLaunch({ updateLocales: true }, d);
+    expect(update).toHaveBeenCalledWith('github:Carinoasd/antigravity-i18n@abc');
+    expect(r.locales).toEqual({ status: 'failed', error: 'offline' });
+    expect(r.launched).toBe(true);
+    expect(d.calls).toHaveLength(1);
+    const quiet = vi.fn();
+    expect((await smartLaunch({}, deps(root, { updateLocales: quiet }))).locales).toBeUndefined();
+    expect(quiet).not.toHaveBeenCalled();
+  });
+
+  it('CLI：印出熱詞庫與結束 Antigravity 的結果', async () => {
+    const { root } = await makeApp('1.0.0');
+    await applyOnce(root);
+    await makeApp('2.0.0');
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ').replace(/\x1b\[[0-9;]*m/g, '')));
+    const f = fakeRunner({ exitOn: 'graceful' });
+    const d = deps(root, { run: f.run, sleep: instant, updateLocales: async () => ({ status: 'updated' as const, entries: 9, source: 'github:x@2' }) });
+    expect(await launchCommand({ restart: true, updateLocales: true }, d)).toBe(0);
+    const out = lines.join('\n');
+    expect(out).toContain('已更新外置熱詞庫：9 條');
+    expect(out).toContain('已結束執行中的 Antigravity');
+    expect(out).toContain('已重新套用');
   });
 });

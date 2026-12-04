@@ -6,6 +6,7 @@ import {
   BackgroundError,
   backgroundStatus,
   clearBackground,
+  detectWslContext,
   setBackground,
   setBackgroundEnabled,
   saveUploadedImage,
@@ -14,6 +15,7 @@ import {
   type WslContext,
 } from '../core/background.js';
 import { FileLockError, explainFsError } from '../core/errors.js';
+import { HotLocalesError, clearRuntimePack, hotLocalesStatus, updateLocales, type FetchLike, type HotLocalesStatus } from '../core/hot-locales.js';
 import { resolveLaunchTarget } from '../core/launcher.js';
 import { ShortcutError, defaultShortcutEnv, installShortcut, removeShortcut, shortcutStatus, type ShortcutEnv, type ShortcutResult } from '../core/shortcut.js';
 import { loadDictionary, loadRuntimeDicts, normalizeLang } from '../core/locales.js';
@@ -42,6 +44,8 @@ export interface ActionContext {
   archiver?: AsarArchiver;
   /** 桌面捷徑的平台環境（測試時注入暫存目錄與假的 PowerShell）；未指定時以 userHome 為家目錄 */
   shortcutEnv?: ShortcutEnv;
+  /** 更新線上詞庫用的 fetch（測試注入假實作，絕不連網） */
+  fetch?: FetchLike;
 }
 
 export type TargetPaths = Partial<Record<TargetId, string>>;
@@ -130,6 +134,8 @@ export interface StatusReport {
   hint: string | null;
   /** 同上，結構化版本：控制台依介面語系顯示 */
   hintInfo: HookHintInfo | null;
+  /** 外置熱詞庫（update-locales） */
+  hotLocales: HotLocalesStatus | { error: string };
 }
 
 export async function collectStatus(ctx: ActionContext, rawPaths: unknown = {}): Promise<StatusReport> {
@@ -158,11 +164,19 @@ export async function collectStatus(ctx: ActionContext, rawPaths: unknown = {}):
     Object.assign(base, manifestFields(await inspectTarget(t, ctx.toolHome)));
     targets.push(base);
   }
+  // WSL 狀態只偵測一次（需要呼叫 cmd.exe），背景圖與外置熱詞庫共用
+  const wsl = ctx.wsl === undefined ? detectWslContext() : ctx.wsl;
   let background: StatusReport['background'];
   try {
-    background = backgroundStatus(ctx.toolHome, { wsl: ctx.wsl });
+    background = backgroundStatus(ctx.toolHome, { wsl });
   } catch (e) {
     background = { error: (e as Error).message };
+  }
+  let hotLocales: StatusReport['hotLocales'];
+  try {
+    hotLocales = hotLocalesStatus(ctx.toolHome, wsl);
+  } catch (e) {
+    hotLocales = { error: (e as Error).message };
   }
   return {
     version: ctx.toolVersion,
@@ -174,6 +188,7 @@ export async function collectStatus(ctx: ActionContext, rawPaths: unknown = {}):
     presets: Object.entries(BACKGROUND_PRESETS).map(([name, p]) => ({ name, label: p.label, description: p.description, image: p.image })),
     hint: hookHint(ctx.toolHome),
     hintInfo: hookHintInfo(ctx.toolHome),
+    hotLocales,
   };
 }
 
@@ -331,6 +346,55 @@ export function runBg(ctx: ActionContext, body: Record<string, unknown>): { ok: 
     }
   } catch (e) {
     if (e instanceof BackgroundError) throw new RequestError(e.message);
+    throw e;
+  }
+}
+
+// ── 線上詞庫（外置熱詞庫） ─────────────────────────────
+
+export interface LocalesResponse {
+  ok: true;
+  locales: {
+    action: 'update' | 'clear';
+    status?: 'updated' | 'up-to-date';
+    entries?: number;
+    added?: number;
+    changed?: number;
+    source?: string;
+    file?: string;
+    mirror?: string;
+    removed?: string[];
+    warnings: string[];
+  };
+}
+
+/** 控制台「更新線上詞庫」與「還原內建詞庫」 */
+export async function runLocales(ctx: ActionContext, body: Record<string, unknown>): Promise<LocalesResponse> {
+  const action = body.action;
+  if (action === 'clear') {
+    const r = clearRuntimePack(ctx.toolHome, ctx.wsl);
+    return { ok: true, locales: { action, removed: r.removed, warnings: r.warnings } };
+  }
+  if (action !== 'update') throw new RequestError('action 必須是 update 或 clear');
+  try {
+    const r = await updateLocales(ctx.toolHome, { fetch: ctx.fetch, wsl: ctx.wsl });
+    return {
+      ok: true,
+      locales: {
+        action,
+        status: r.status,
+        entries: r.entries,
+        added: r.added,
+        changed: r.changed,
+        source: r.source,
+        file: r.write?.file,
+        mirror: r.write?.mirror,
+        warnings: r.warnings,
+      },
+    };
+  } catch (e) {
+    // 網路或來源詞庫驗證失敗：上游問題，回傳 502 與原因
+    if (e instanceof HotLocalesError) throw new RequestError(e.message, 502);
     throw e;
   }
 }

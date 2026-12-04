@@ -46,6 +46,16 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'rules.desc': '不修改任何安裝檔，只讓 AI 全程以指定語言回覆。',
     'rules.install': '安裝規則',
     'rules.remove': '移除規則',
+    'locales.title': '線上詞庫',
+    'locales.update': '更新線上詞庫',
+    'locales.clear': '還原內建詞庫',
+    'locales.state.none': '使用內建詞庫',
+    'locales.state.on': '線上詞庫 {n} 條',
+    'locales.state.bad': '線上詞庫無效，使用內建詞庫',
+    'locales.done.updated': '線上詞庫已更新：{n} 條（新增 {added}、修正 {changed}）',
+    'locales.done.latest': '線上詞庫已是最新',
+    'locales.done.cleared': '已還原內建詞庫',
+    'locales.done.none': '目前已在使用內建詞庫',
     'bg.title': '背景快捷設定',
     'bg.hint': '套用後，在 Antigravity 裡按 Ctrl+Alt+B（macOS：⌘+⌥+B）就能免重開，直接選擇電腦裡的圖片。',
     'bg.opacity': '不透明度',
@@ -152,6 +162,16 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'rules.desc': '不修改任何安装文件，只让 AI 全程用指定语言回复。',
     'rules.install': '安装规则',
     'rules.remove': '移除规则',
+    'locales.title': '在线词库',
+    'locales.update': '更新在线词库',
+    'locales.clear': '还原内置词库',
+    'locales.state.none': '使用内置词库',
+    'locales.state.on': '在线词库 {n} 条',
+    'locales.state.bad': '在线词库无效，使用内置词库',
+    'locales.done.updated': '在线词库已更新：{n} 条（新增 {added}、修正 {changed}）',
+    'locales.done.latest': '在线词库已是最新',
+    'locales.done.cleared': '已还原内置词库',
+    'locales.done.none': '当前已在使用内置词库',
     'bg.title': '背景快捷设置',
     'bg.hint': '应用后，在 Antigravity 里按 Ctrl+Alt+B（macOS：⌘+⌥+B）即可免重启，直接选择电脑里的图片。',
     'bg.opacity': '不透明度',
@@ -258,6 +278,16 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'rules.desc': 'アプリ本体を一切変更せず、AI の応答言語のみを指定言語に固定します。',
     'rules.install': 'ルールをインストール',
     'rules.remove': 'ルールを削除',
+    'locales.title': 'オンライン辞書',
+    'locales.update': 'オンライン辞書を更新',
+    'locales.clear': '内蔵辞書に戻す',
+    'locales.state.none': '内蔵辞書を使用中',
+    'locales.state.on': 'オンライン辞書 {n} 件',
+    'locales.state.bad': 'オンライン辞書が無効なため内蔵辞書を使用中',
+    'locales.done.updated': 'オンライン辞書を更新しました：{n} 件（追加 {added}・修正 {changed}）',
+    'locales.done.latest': 'オンライン辞書は最新です',
+    'locales.done.cleared': '内蔵辞書に戻しました',
+    'locales.done.none': 'すでに内蔵辞書を使用しています',
     'bg.title': '背景クイック設定',
     'bg.hint': '適用後は Antigravity 内で Ctrl+Alt+B（macOS：⌘+⌥+B）を押すだけで再起動なしに画像を変更できます。',
     'bg.opacity': '不透明度',
@@ -364,6 +394,16 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'rules.desc': '설치 파일을 수정하지 않고 AI 응답 언어만 지정한 언어로 설정합니다.',
     'rules.install': '규칙 설치',
     'rules.remove': '규칙 제거',
+    'locales.title': '온라인 사전',
+    'locales.update': '온라인 사전 업데이트',
+    'locales.clear': '내장 사전으로 복원',
+    'locales.state.none': '내장 사전 사용 중',
+    'locales.state.on': '온라인 사전 {n}개',
+    'locales.state.bad': '온라인 사전이 올바르지 않아 내장 사전 사용 중',
+    'locales.done.updated': '온라인 사전을 업데이트했습니다: {n}개(추가 {added}, 수정 {changed})',
+    'locales.done.latest': '온라인 사전이 최신입니다',
+    'locales.done.cleared': '내장 사전으로 복원했습니다',
+    'locales.done.none': '이미 내장 사전을 사용 중입니다',
     'bg.title': '배경 빠른 설정',
     'bg.hint': '적용 후 Antigravity에서 Ctrl+Alt+B (macOS: ⌘+⌥+B)를 누르면 재시작 없이 이미지를 바로 바꿀 수 있습니다.',
     'bg.opacity': '불투명도',
@@ -470,6 +510,16 @@ export const UI_TEXT: Record<'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'en', Record<stri
     'rules.desc': 'Changes no installed files; only makes the AI reply in your chosen language.',
     'rules.install': 'Install rule',
     'rules.remove': 'Remove rule',
+    'locales.title': 'Online dictionary',
+    'locales.update': 'Update online dictionary',
+    'locales.clear': 'Restore built-in dictionary',
+    'locales.state.none': 'Using built-in dictionary',
+    'locales.state.on': 'Online dictionary: {n} entries',
+    'locales.state.bad': 'Online dictionary is invalid; using built-in',
+    'locales.done.updated': 'Online dictionary updated: {n} entries (+{added} new, {changed} fixed)',
+    'locales.done.latest': 'Online dictionary is up to date',
+    'locales.done.cleared': 'Restored built-in dictionary',
+    'locales.done.none': 'Already using the built-in dictionary',
     'bg.title': 'Background',
     'bg.hint': 'After applying, press Ctrl+Alt+B (macOS: ⌘+⌥+B) inside Antigravity to pick any image from your computer — no restart needed.',
     'bg.opacity': 'Opacity',
@@ -740,6 +790,19 @@ const SCRIPT = `
       if (res.result && res.result.removed) res.result.removed.forEach(function (p) { lines2.push('✔ ' + p); });
       log(lines2, res.ok === false ? 'warn' : 'ok');
     }
+    if (res.locales) {
+      var L = res.locales;
+      var lines4 = [];
+      if (L.action === 'clear') lines4.push(t(L.removed && L.removed.length ? 'locales.done.cleared' : 'locales.done.none'));
+      else if (L.status === 'up-to-date') lines4.push(t('locales.done.latest'));
+      else lines4.push(t('locales.done.updated').replace('{n}', String(L.entries)).replace('{added}', String(L.added)).replace('{changed}', String(L.changed)));
+      if (L.source) lines4.push(L.source);
+      if (L.file) lines4.push(L.file);
+      if (L.mirror) lines4.push(L.mirror);
+      (L.removed || []).forEach(function (p) { lines4.push('✔ ' + p); });
+      (L.warnings || []).forEach(function (w) { lines4.push('⚠ ' + w); });
+      log(lines4, 'ok');
+    }
     showLock(lockErr);
   }
 
@@ -779,6 +842,10 @@ const SCRIPT = `
     var bg = s.background;
     var bgText = bg.error ? bg.error : !bg.config ? t('bg.state.none') : (bg.config.enabled ? t('bg.state.on') : t('bg.state.off')) + ' · ' + (bg.config.kind === 'preset' ? bg.config.preset : bg.config.imagePath);
     $('bg-state').textContent = bgText;
+    var hl = s.hotLocales || {};
+    $('locales-state').textContent = hl.exists && !hl.error
+      ? t('locales.state.on').replace('{n}', String(hl.entries)) + (hl.updatedAt ? ' · ' + hl.updatedAt.slice(0, 10) : '')
+      : hl.exists ? t('locales.state.bad') : hl.error ? hl.error : t('locales.state.none');
     var hint = hintText(s);
     $('hint').textContent = hint;
     $('hint').hidden = !hint;
@@ -849,6 +916,8 @@ const SCRIPT = `
     restore: function () { return api('POST', '/api/restore', { target: 'all', paths: paths() }); },
     'rules-install': function () { return api('POST', '/api/rules', { action: 'install', lang: $('rules-lang').value }); },
     'rules-remove': function () { return api('POST', '/api/rules', { action: 'remove' }); },
+    'locales-update': function () { return api('POST', '/api/locales', { action: 'update' }); },
+    'locales-clear': function () { return api('POST', '/api/locales', { action: 'clear' }); },
     'bg-image': function () { return api('POST', '/api/bg', { action: 'set', imagePath: $('bg-path').value, opacity: $('bg-opacity').value, blur: $('bg-blur').value, tint: $('bg-tint').value, mode: $('bg-mode').value }); },
     'bg-on': function () { return api('POST', '/api/bg', { action: 'on' }); },
     'bg-off': function () { return api('POST', '/api/bg', { action: 'off' }); },
@@ -974,6 +1043,12 @@ export function renderUiHtml(opts: UiHtmlOptions): string {
       <select id="rules-lang"><option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select>
       <button type="button" data-act="rules-install" data-i18n="rules.install"></button>
       <button type="button" data-act="rules-remove" data-i18n="rules.remove"></button>
+    </div>
+    <h2 style="margin-top:16px" data-i18n="locales.title"></h2>
+    <p class="note" id="locales-state"></p>
+    <div class="row">
+      <button type="button" data-act="locales-update" data-i18n="locales.update"></button>
+      <button type="button" data-act="locales-clear" data-i18n="locales.clear"></button>
     </div>
   </section>
 

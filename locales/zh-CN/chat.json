@@ -238,5 +238,21 @@
   "Failed to continue": "无法继续",
   "Failed to export artifact": "无法导出产出物",
   "Uploaded to Google Drive": "已上传至 Google 云端硬盘",
-  "Invalid Media": "无效的媒体文件"
+  "Invalid Media": "无效的媒体文件",
+  "Queued for delivery to the agent": "已加入队列，等待发送给代理",
+  "Delivered to agent": "已发送给代理",
+  "Voice dictation error": "语音输入错误",
+  "Misheard me": "听错了我的话",
+  "Made things up": "编造内容",
+  "Too wordy": "过于冗长",
+  "Too slow": "响应太慢",
+  "Didn't do it": "未执行要求",
+  "Call dropped": "通话中断",
+  "Cut me off": "打断我说话",
+  "Got it done": "顺利完成",
+  "Clear answers": "回答清晰",
+  "Understood me": "准确理解",
+  "Accurate": "准确无误",
+  "Natural voice": "语音自然",
+  "Fast replies": "回复迅速"
 }

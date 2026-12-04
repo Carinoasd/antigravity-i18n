@@ -410,8 +410,8 @@ describe('主行程掛鉤：在模擬的 Electron 中實際執行', () => {
     expect(panels(wc)).toHaveLength(2);
   });
 
-  it('掛鉤 v8 內嵌完整的預設表、背景面板與面板的五語文案表', () => {
-    expect(HOOK_VERSION).toBe(8);
+  it('掛鉤 v9 內嵌完整的預設表、背景面板與面板的五語文案表', () => {
+    expect(HOOK_VERSION).toBe(9);
     for (const format of ['cjs', 'esm'] as const) {
       const hook = buildHook(format);
       expect(hook).toContain(`/* antigravity-i18n:hook-version ${HOOK_VERSION} */`);
@@ -534,5 +534,119 @@ describe('主行程掛鉤：在模擬的 Electron 中實際執行', () => {
     expect(runtimes(win)).toEqual([script]);
     expect(panels(win)).toEqual([]);
     expect(win.injected).toHaveLength(1);
+  });
+
+  describe('外置熱詞庫（掛鉤 v9）', () => {
+    const PREFIX = 'globalThis.__ANTIGRAVITY_I18N_EXTERNAL_PACK__=';
+    const packFile = (): string => path.join(process.env.ANTIGRAVITY_I18N_HOME!, 'runtime-pack.json');
+    const writePack = (pack: unknown): void => {
+      write(packFile(), typeof pack === 'string' ? pack : JSON.stringify(pack));
+    };
+    const validPack = {
+      schemaVersion: 1,
+      updatedAt: '2026-12-04T00:00:00.000Z',
+      source: 'test',
+      keys: ['Settings', 'Brand New Feature'],
+      langs: { 'zh-TW': ['設定（熱）', '全新功能'], 'zh-CN': ['设置（热）', null] },
+    };
+
+    afterEach(() => {
+      delete process.env.ANTIGRAVITY_I18N_NO_HOT_LOCALES;
+    });
+
+    it('有效的 runtime-pack.json 接在 runtime 前面一起注入，overlay 逐條合併並立即刪除全域變數', () => {
+      writePack(validPack);
+      const main = makeApp('cjs');
+      createRequire(main)(main);
+      const { win, view } = exercise();
+      const [js] = runtimes(win);
+      expect(js!.startsWith(PREFIX)).toBe(true);
+      expect(js!.endsWith(script)).toBe(true);
+      expect(runtimes(view)).toEqual([js]);
+
+      // 在 jsdom 中執行與實際注入完全相同的字串
+      const dom = new JSDOM(
+        '<!doctype html><html><body><span id="a">Settings</span><span id="b">Brand New Feature</span><span id="c">Accept All</span></body></html>',
+        { runScripts: 'outside-only' },
+      );
+      dom.window.eval(js!);
+      const doc = dom.window.document;
+      expect(doc.getElementById('a')!.textContent).toBe('設定（熱）');
+      expect(doc.getElementById('b')!.textContent).toBe('全新功能');
+      expect(doc.getElementById('c')!.textContent).toBe('全部接受');
+      const w = dom.window as unknown as Record<string, unknown> & { __ANTIGRAVITY_I18N__: OverlayHandle };
+      expect('__ANTIGRAVITY_I18N_EXTERNAL_PACK__' in w).toBe(false);
+      expect(w.__ANTIGRAVITY_I18N__.external).toBe(2);
+      expect(w.__ANTIGRAVITY_I18N__.availableLangs).toEqual(['zh-TW', 'zh-CN', 'en']);
+    });
+
+    it('同一份 document 重複注入時不重新安裝，但仍會清掉全域變數', () => {
+      writePack(validPack);
+      const main = makeApp('cjs');
+      createRequire(main)(main);
+      const { win } = exercise();
+      const dom = new JSDOM('<!doctype html><html><body><span>Settings</span></body></html>', { runScripts: 'outside-only' });
+      dom.window.eval(runtimes(win)[0]!);
+      dom.window.eval(runtimes(win)[0]!);
+      expect('__ANTIGRAVITY_I18N_EXTERNAL_PACK__' in dom.window).toBe(false);
+      expect(dom.window.document.querySelector('span')!.textContent).toBe('設定（熱）');
+    });
+
+    it('檔案損毀或格式不符時靜默退回內建詞庫，不影響 App 啟動，同一份檔案只警告一次', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const main = makeApp('cjs');
+      createRequire(main)(main);
+      const bad = [
+        '{not json',
+        JSON.stringify({ ...validPack, schemaVersion: 2 }),
+        JSON.stringify({ ...validPack, langs: { 'zh-TW': ['只有一個'] } }),
+        JSON.stringify({ ...validPack, keys: ['Settings', 'Settings'] }),
+      ];
+      for (const content of bad) {
+        writePack(content);
+        for (let i = 0; i < 2; i++) {
+          const wc = fakeWc('window');
+          app.emit('web-contents-created', {}, wc);
+          expect(() => wc.emit('dom-ready')).not.toThrow();
+          expect(runtimes(wc)).toEqual([script]);
+        }
+      }
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes('hot locales')).length).toBe(bad.length);
+      warn.mockRestore();
+    });
+
+    it('以 mtime／size 快取：同一份檔案只解析一次，檔案更新後下一次載入立即生效', () => {
+      writePack(validPack);
+      const main = makeApp('cjs');
+      createRequire(main)(main);
+      const parse = vi.spyOn(JSON, 'parse');
+      const { win } = exercise();
+      win.emit('dom-ready');
+      win.emit('dom-ready');
+      const packParses = (): number => parse.mock.calls.filter((c) => String(c[0]).includes('"schemaVersion"')).length;
+      expect(packParses()).toBe(1);
+      writePack({ ...validPack, keys: ['Settings'], langs: { 'zh-TW': ['設定（第二版）'] } });
+      win.emit('dom-ready');
+      expect(packParses()).toBe(2);
+      expect(runtimes(win).at(-1)).toContain('設定（第二版）');
+      parse.mockRestore();
+    });
+
+    it('ANTIGRAVITY_I18N_NO_HOT_LOCALES=1 時不讀取外置詞庫', () => {
+      writePack(validPack);
+      process.env.ANTIGRAVITY_I18N_NO_HOT_LOCALES = '1';
+      const main = makeApp('cjs');
+      createRequire(main)(main);
+      const { win } = exercise();
+      expect(runtimes(win)).toEqual([script]);
+    });
+
+    it('ESM 掛鉤同樣支援外置詞庫', async () => {
+      writePack(validPack);
+      const main = makeApp('esm');
+      await import(pathToFileURL(main).href);
+      const { win } = exercise();
+      expect(runtimes(win)[0]!.startsWith(PREFIX)).toBe(true);
+    });
   });
 });

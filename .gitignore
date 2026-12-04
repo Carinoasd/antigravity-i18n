@@ -9,3 +9,6 @@ Thumbs.db
 .idea/
 *.tgz
 .antigravity-i18n/
+
+# 新版掃描報告（含本機路徑，不可提交）
+/scan/

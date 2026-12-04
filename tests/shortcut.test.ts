@@ -13,6 +13,7 @@ import {
   LNK_SCRIPT,
   SHORTCUT_MARKER,
   ShortcutError,
+  WSL_EXE_FALLBACK,
   cleanShortcutName,
   installShortcut,
   isManagedShortcut,
@@ -299,7 +300,14 @@ describe('shortcut：WSL（Windows 桌面 .lnk → wsl.exe）', () => {
       wsl: true,
       home: '/home/me',
       env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSLENV: 'USERPROFILE/p' },
-      exists: (p) => [`${root}/Antigravity.exe`, '/mnt/c/Users/me/Desktop', '/mnt/c'].includes(p),
+      exists: (p) =>
+        [
+          `${root}/Antigravity.exe`,
+          '/mnt/c/Users/me/Desktop',
+          '/mnt/c',
+          '/mnt/c/Windows/System32/wsl.exe',
+          '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
+        ].includes(p),
       self: { exe: '/usr/bin/node', args: ["/home/me/it's here/dist/cli.js"] },
       windowsHome: () => '/mnt/c/Users/me',
       ...over,
@@ -323,8 +331,38 @@ describe('shortcut：WSL（Windows 桌面 .lnk → wsl.exe）', () => {
     const plan = planShortcut({}, wslEnv(), root);
     const inv = powershellInvocation(plan.lnk!, wslEnv());
     expect(inv.env.WSLENV).toBe(`USERPROFILE/p:${LNK_ENV_NAMES.join(':')}`);
+    expect(inv.cmd).toBe('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe');
     expect(inv.cwd).toBe('/mnt/c');
     expect(Buffer.from(inv.args.at(-1)!, 'base64').toString('utf16le')).toBe(LNK_SCRIPT);
+  });
+
+  it('不假設 Windows 裝在 C 槽：wsl.exe 與 PowerShell 依序在各磁碟尋找，找不到時交給 Windows 端展開 %SystemRoot%', () => {
+    const onD = (p: string): boolean =>
+      [
+        `${root}/Antigravity.exe`,
+        '/mnt/c/Users/me/Desktop',
+        '/mnt/d/Windows/System32/wsl.exe',
+        '/mnt/d/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
+      ].includes(p);
+    const plan = planShortcut({}, wslEnv({ exists: onD }), root);
+    expect(plan.lnk!.target).toBe('D:\\Windows\\System32\\wsl.exe');
+    const inv = powershellInvocation(plan.lnk!, wslEnv({ exists: onD }));
+    expect([inv.cmd, inv.cwd]).toEqual(['/mnt/d/Windows/System32/WindowsPowerShell/v1.0/powershell.exe', '/mnt/d']);
+
+    const none = (p: string): boolean => [`${root}/Antigravity.exe`, '/mnt/c/Users/me/Desktop'].includes(p);
+    const fallback = planShortcut({}, wslEnv({ exists: none }), root);
+    expect(fallback.lnk!.target).toBe(WSL_EXE_FALLBACK);
+    expect(WSL_EXE_FALLBACK).toBe('%SystemRoot%\\System32\\wsl.exe');
+    expect(LNK_SCRIPT).toContain('[Environment]::ExpandEnvironmentVariables($env:AGI18N_SC_TARGET)');
+    const inv2 = powershellInvocation(fallback.lnk!, wslEnv({ exists: none }));
+    expect([inv2.cmd, inv2.cwd]).toEqual(['powershell.exe', undefined]);
+  });
+
+  it('--restart 與 --update-locales 寫進捷徑的 launch 參數', () => {
+    const plan = planShortcut({ restart: true, updateLocales: true }, wslEnv(), root);
+    expect(plan.argv.slice(-3)).toEqual(['launch', '--restart', '--update-locales']);
+    expect(plan.lnk!.arguments.endsWith(' launch --restart --update-locales')).toBe(true);
+    expect(planShortcut({}, wslEnv(), root).argv.at(-1)).toBe('launch');
   });
 
   it('拒絕不合法的發行版名稱、雙引號參數，以及非 Windows 磁碟的目錄', () => {
