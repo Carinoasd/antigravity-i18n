@@ -13,6 +13,40 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+讓 Antigravity 頻繁更新不再拖累維護與使用：補新詞條、修錯譯**不必升版、不必重新打包三平台執行檔、不必重新套用 `app.asar`、不必關閉 Antigravity**；被系統匣鎖住的檔案可以自動處理；新版的相容性檢查一行指令完成。同時適配 **Antigravity v2.38.0**。
+
+> **升級提醒**：App 的主行程掛鉤從 v8 升級為 **v9**（讀取外置熱詞庫）。升級後以 `antigravity-i18n launch`（桌面捷徑）開啟一次會自動重新套用，
+> 或手動執行 `antigravity-i18n apply --target app --lang <語系> --force`。想讓捷徑自動處理鎖檔與每日更新詞庫，請重新建立捷徑並加上
+> `--restart --update-locales`（捷徑放在自訂位置時一併加上 `--dir`）。
+
+### 新增
+
+- **外置熱詞庫與 `update-locales`（掛鉤 v9）**：詞庫從 app.asar 抽離成工具資料目錄下的 `runtime-pack.json`（WSL 同步鏡像到 Windows 家目錄）。
+  - 預設先以 GitHub API 取得 `main` 最新 commit，再下載同一個 commit 的 App 模組四語詞庫與保護詞清單；`--source` 可改用 https 網址或本機 `locales` 目錄，`--clear` 移除外置詞庫。
+  - 以與 CI 相同的 `validateLocales()` 規則驗證全部通過才寫入；單檔 2 MB、整體 8 MB 上限，原子寫入。
+  - 主行程掛鉤在每次 `dom-ready` 讀取（以 mtime／size 快取），把外置詞庫接在 runtime 前一起注入；overlay 逐條覆蓋內建譯文、外置沒有的沿用內建。檔案不存在、損毀或格式不符時靜默退回內建詞庫，絕不影響 App 啟動；`ANTIGRAVITY_I18N_NO_HOT_LOCALES=1` 可臨時停用。
+  - `status` 新增「外置熱詞庫」區塊（條數、更新時間、來源 commit、Windows 側同步狀態與掛鉤版本提示）；圖形控制台新增「更新線上詞庫」與「還原內建詞庫」。
+- **`launch --update-locales`**：啟動前更新外置熱詞庫，每天最多一次、逾時 3 秒，已是同一個 commit 時略過下載，失敗不影響啟動。
+- **`launch --restart`（預設關閉）**：需要重新套用、且 Antigravity 正在執行（含系統匣）時，先正常結束（Windows／WSL `taskkill`、macOS `osascript`、Linux `pkill -TERM`，逾時才強制結束），等待 `app.asar` 解鎖後重新套用並重新開啟。`shortcut install --restart --update-locales` 可把兩個旗標寫進捷徑。
+- **新版掃描 `npm run scan:antigravity`**（維護者工具，唯讀）：讀取 App 版本；解析主行程的自訂協定並對照 `isInternalUrl()`，標出需要確認的協定；試跑靜態替換並列出實際替換的上下文與可疑位置；從語言伺服器內嵌的 ZIP 抽出 Hub 前端，列出新增候選與已找不到的 key，`--out` 另外輸出待翻譯範本。
+- **Antigravity v2.38.0 四語詞庫擴充（+76 條，四語各 1,308 條；App 執行期詞庫 1,154 → 1,230 條）**，已核對 v2.38.0 與掛鉤相容：
+  - `menu`（+3）：電腦操作系統匣選單（`Review in Hub`、`Deny && Stop`、`Stop all agents`；實機 `app.asar` 靜態層共 65 處替換）。
+  - `sidebar`（+11）：個人／團隊代理、技能新增／取代、自動化重複對話模式、`Live browser` 與狀態標籤。
+  - `settings`（+26）：Chrome Cookie 匯入（設定檔選擇、遠端偵錯提示）、Gemini API 金鑰管理、保留重置次數（Banked Resets）、隱藏姓名與電子郵件、節慶裝飾與 `/feedback` 提示。
+  - `permissions`（+20）：電腦操作應用程式權限、敏感動作確認、網站存取權、瀏覽器檔案下載與腳本執行規則。
+  - `chat`（+16）：佇列傳送狀態、語音輸入錯誤與語音回饋標籤。
+
+### 修正
+
+- **不再假設 Windows 裝在 C 槽**：WSL 中呼叫 cmd.exe、PowerShell、tasklist、taskkill 時依序在各磁碟尋找 Windows 系統程式；WSL 桌面捷徑的 `wsl.exe` 目標找不到時改由 Windows 端展開 `%SystemRoot%`。
+
+### 開發
+
+- `validateLocales()` 新增 `modules` 選項（只驗證指定模組）；`translateContent()` 新增只觀察、不影響結果的 `onReplace` 回呼。
+- 測試全域禁止連網：`tests/setup.ts` 讓全域 `fetch` 直接報錯，需要網路的功能一律注入假的 fetch。
+
 ## [0.2.3] - 2026-12-04
 
 適配 **Antigravity v2.37.0**（新增 MCP App 視圖與自訂視窗按鈕，大幅補齊四語介面詞庫）。
