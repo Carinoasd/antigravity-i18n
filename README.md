@@ -444,7 +444,7 @@ antigravity-i18n validate --dir ./locales
 - 佔位符（`{name}`、`%s`、`%d`）與原文一致
 - 保護詞白名單（`locales/protected-terms.json`）未被誤改
 - 繁簡混用與跨地區用語（例如 zh-TW 出現「命令面板」、zh-CN 出現「终端机」）
-- 跨模組重複的 key 譯文必須一致
+- 會合併進同一目標（`app`／`ide`／`cli`）的模組，重複的 key 譯文必須一致
 
 ## 支援目標與預設偵測路徑
 

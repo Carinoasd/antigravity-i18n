@@ -41,7 +41,7 @@ locales/
 }
 ```
 
-不同模組可以有相同的 key（例如 `menu.json` 與 `ide.json` 都有 `Edit`），但**譯文必須一致**，否則 `validate` 會報錯。
+不同模組可以有相同的 key。會合併進同一目標的模組（見 `src/types.ts` 的 `TARGET_MODULES`），同名 key 的**譯文必須一致**，否則 `validate` 會報錯；不同目標的模組則可依各自介面翻譯，例如 `settings.json`（App）的 `Usage` 是「用量」，`cli.json`（`agy`）的 `Usage` 是「用法」。
 
 `app` 目標使用 `sidebar`、`settings`、`permissions`、`chat`、`menu` 五個模組；這些詞條同時用於靜態層與執行期注入層。
 

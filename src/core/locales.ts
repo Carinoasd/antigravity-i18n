@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   LANGS,
   LOCALE_MODULES,
+  TARGET_MODULES,
   type Dictionary,
   type Lang,
   type LocaleModule,
@@ -258,17 +259,26 @@ export function validateLocales(dir = defaultLocalesDir()): ValidationReport {
     }
   }
 
-  // 跨模組重複 key 必須譯文一致，否則合併時會互相覆蓋
+  // 跨模組重複 key：會合併進同一目標（TARGET_MODULES）的模組必須譯文一致，否則合併時會互相覆蓋。
+  // 不同目標的模組從不合併（例如 App 的 settings 與 agy 的 cli），可依各自介面翻譯。
+  // 同一對模組可能同時屬於多個目標（例如 settings 與 chat 同在 app、ide），同一組衝突只回報一次。
   for (const lang of LANGS) {
-    const seen = new Map<string, { mod: LocaleModule; value: string }>();
-    for (const mod of LOCALE_MODULES) {
-      for (const [k, v] of Object.entries(loaded[lang]?.[mod] ?? {})) {
-        const prev = seen.get(k);
-        // 譯文相同的重複 key 允許存在（讓各模組可自成一套）；不同則會互相覆蓋，視為錯誤
-        if (prev && prev.value !== v) {
+    const reported = new Set<string>();
+    for (const modules of Object.values(TARGET_MODULES)) {
+      const seen = new Map<string, { mod: LocaleModule; value: string }>();
+      for (const mod of modules) {
+        for (const [k, v] of Object.entries(loaded[lang]?.[mod] ?? {})) {
+          const prev = seen.get(k);
+          if (!prev) {
+            seen.set(k, { mod, value: v });
+            continue;
+          }
+          // 譯文相同的重複 key 允許存在（讓各模組可自成一套）；不同則會互相覆蓋，視為錯誤
+          if (prev.value === v) continue;
+          const id = `${prev.mod}\u0000${mod}\u0000${k}`;
+          if (reported.has(id)) continue;
+          reported.add(id);
           err(moduleFile(dir, lang, mod), `與 ${prev.mod}.json 的同名 key 譯文不一致（「${prev.value}」 vs 「${v}」）`, k);
-        } else if (!prev) {
-          seen.set(k, { mod, value: v });
         }
       }
     }
