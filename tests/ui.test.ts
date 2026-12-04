@@ -12,7 +12,8 @@ import { statusCommand } from '../src/commands/status.js';
 import { openBrowser, parsePort, shouldLaunchUi } from '../src/commands/ui.js';
 import { detectTarget } from '../src/config/paths.js';
 import { wslToWindowsPath } from '../src/core/background.js';
-import { TERMINOLOGY_RULES } from '../src/core/locales.js';
+import type { FetchLike } from '../src/core/hot-locales.js';
+import { TERMINOLOGY_RULES, defaultLocalesDir } from '../src/core/locales.js';
 import { UI_TEXT } from '../src/ui/html.js';
 import { electronAsarArchiver } from '../src/core/asar.js';
 import { atomicCopy, atomicWrite, readManifest } from '../src/core/backup.js';
@@ -568,6 +569,66 @@ describe('本機 HTTP server', () => {
     expect(r.json).toMatchObject({ ok: true });
     await srv.closed;
     expect(srv.server.listening).toBe(false);
+  });
+});
+
+describe('本機 HTTP server：線上詞庫', () => {
+  const SHA = 'fedcba9876543210fedcba9876543210fedcba98';
+  /** 假的 fetch：以內建詞庫回應 GitHub API 與 raw 網址，絕不連網 */
+  const fakeFetch: FetchLike = async (url) => {
+    if (url.startsWith('https://api.github.com/')) return { ok: true, status: 200, text: async () => SHA };
+    const rel = url.split('/locales/')[1] ?? '';
+    const file = path.join(defaultLocalesDir(), ...rel.split('/'));
+    if (!rel || !fs.existsSync(file)) return { ok: false, status: 404, text: async () => '' };
+    return { ok: true, status: 200, text: async () => fs.readFileSync(file, 'utf8') };
+  };
+  const offline: FetchLike = () => Promise.reject(new Error('測試不可連網'));
+
+  it('更新線上詞庫 → 狀態顯示條數 → 還原內建詞庫', async () => {
+    const srv = await startUiServer({ toolHome: home, userHome, toolVersion: '0', detect: () => null, wsl: null, fetch: fakeFetch });
+    try {
+      const before = await request(srv, { path: '/api/status' });
+      expect(before.json.hotLocales).toMatchObject({ exists: false, entries: 0 });
+      const r = await request(srv, { method: 'POST', path: '/api/locales', body: { action: 'update' } });
+      expect(r.status).toBe(200);
+      const locales = r.json.locales as Record<string, unknown>;
+      expect(locales).toMatchObject({ action: 'update', status: 'updated', source: `github:Carinoasd/antigravity-i18n@${SHA}`, added: 0, changed: 0 });
+      expect(locales.file).toBe(path.join(home, 'runtime-pack.json'));
+      const after = await request(srv, { path: '/api/status' });
+      expect(after.json.hotLocales).toMatchObject({ exists: true, entries: locales.entries });
+      const cleared = await request(srv, { method: 'POST', path: '/api/locales', body: { action: 'clear' } });
+      expect((cleared.json.locales as Record<string, unknown>).removed).toEqual([path.join(home, 'runtime-pack.json')]);
+      expect(fs.existsSync(path.join(home, 'runtime-pack.json'))).toBe(false);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('不合法的 action 回傳 400；下載失敗回傳 502 與原因，不寫入檔案', async () => {
+    const srv = await startUiServer({ toolHome: home, userHome, toolVersion: '0', detect: () => null, wsl: null, fetch: offline });
+    try {
+      expect((await request(srv, { method: 'POST', path: '/api/locales', body: { action: 'nope' } })).status).toBe(400);
+      const r = await request(srv, { method: 'POST', path: '/api/locales', body: { action: 'update' } });
+      expect(r.status).toBe(502);
+      expect(String(r.json.error)).toMatch(/下載|測試不可連網/);
+      expect(fs.existsSync(path.join(home, 'runtime-pack.json'))).toBe(false);
+      // Token 檢查照常適用
+      expect((await request(srv, { method: 'POST', path: '/api/locales', body: { action: 'clear' }, token: null })).status).toBe(403);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('控制台有線上詞庫的按鈕與狀態列', async () => {
+    const srv = await startUiServer({ toolHome: home, userHome, toolVersion: '0', detect: () => null, wsl: null, fetch: offline });
+    try {
+      const page = (await request(srv, { path: '/' })).text;
+      expect(page).toContain('data-act="locales-update"');
+      expect(page).toContain('data-act="locales-clear"');
+      expect(page).toContain('id="locales-state"');
+    } finally {
+      await srv.close();
+    }
   });
 });
 
