@@ -87,6 +87,13 @@ describe('內建詞庫', () => {
       }
     }
   });
+
+  it('不同目標各自翻譯同名 key：App 模型選單的 Usage 是用量，agy 說明的 Usage 是用法', () => {
+    const usage = (mods: (typeof TARGET_MODULES)['app']): string[] =>
+      LANGS.map((l) => loadDictionary(l, mods, dir)['Usage'] ?? '');
+    expect(usage(TARGET_MODULES.app)).toEqual(['用量', '用量', '使用量', '사용량']);
+    expect(usage(TARGET_MODULES.cli)).toEqual(['用法', '用法', '使い方', '사용법']);
+  });
 });
 
 describe('工具函式', () => {
