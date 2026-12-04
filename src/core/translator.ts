@@ -23,6 +23,11 @@ export interface TranslateOptions {
   mode?: TranslateMode;
   /** 用於 auto 模式判斷檔案類型 */
   filename?: string;
+  /**
+   * 程式碼模式：每替換一處就回報（key、字串常值在原文中的位置、原本的字串常值）。
+   * 只用來觀察，不影響替換結果；新版掃描工具以此列出實際替換的上下文。
+   */
+  onReplace?: (key: string, offset: number, literal: string) => void;
 }
 
 export interface TranslateResult {
@@ -168,7 +173,7 @@ export class Translator {
     let output: string;
     if (mode === 'json') output = this.translateJson(content, opts.filename, hits);
     else if (mode === 'html') output = this.translateHtml(content, hits);
-    else output = this.translateCode(content, hits);
+    else output = this.translateCode(content, hits, opts.onReplace);
     const totalHits = Object.values(hits).reduce((a, b) => a + b, 0);
     return { output, changed: output !== content, totalHits, hits };
   }
@@ -177,7 +182,7 @@ export class Translator {
     hits[key] = (hits[key] ?? 0) + 1;
   }
 
-  private translateCode(content: string, hits: Record<string, number>): string {
+  private translateCode(content: string, hits: Record<string, number>, onReplace?: TranslateOptions['onReplace']): string {
     if (!this.literalRe) return content;
     this.literalRe.lastIndex = 0;
     return content.replace(this.literalRe, (lit: string, offset: number) => {
@@ -190,6 +195,7 @@ export class Translator {
         if (!CODE_CONTEXT_RE.test(before)) return lit;
       }
       this.bump(hits, key);
+      onReplace?.(key, offset, lit);
       const q = lit[0]!;
       return q + encodeJs(this.dict[key]!, q) + q;
     });

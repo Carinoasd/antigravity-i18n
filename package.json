@@ -35,7 +35,8 @@
     "prepublishOnly": "npm run typecheck && npm run build && npm test && node dist/cli.js validate",
     "prepare": "npm run build",
     "build:sea": "node scripts/build-sea.mjs",
-    "smoke:sea": "node scripts/smoke-sea.mjs"
+    "smoke:sea": "node scripts/smoke-sea.mjs",
+    "scan:antigravity": "node scripts/scan-antigravity.mjs"
   },
   "engines": {
     "node": ">=20"
