@@ -11,6 +11,10 @@ export interface LaunchCommandOptions {
   path?: string;
   /** commander 的 --no-reapply 會設為 false */
   reapply?: boolean;
+  /** --restart：需要重新套用而 Antigravity 正在執行時，先結束它再套用並重新開啟 */
+  restart?: boolean;
+  /** --update-locales：啟動前更新外置熱詞庫（每天最多一次） */
+  updateLocales?: boolean;
 }
 
 const REASON_LABEL = {
@@ -33,6 +37,16 @@ export function defaultLaunchDeps(): LaunchDeps {
 
 export function printLaunchResult(r: LaunchResult): void {
   console.log(`${sym.dot} 安裝路徑：${r.installRoot}`);
+  const loc = r.locales;
+  if (loc?.status === 'updated') console.log(`${sym.ok} 已更新外置熱詞庫：${loc.entries ?? 0} 條 ${pc.dim(loc.source ?? '')}`);
+  else if (loc?.status === 'up-to-date') console.log(`${sym.ok} 外置熱詞庫已是最新 ${pc.dim(loc.source ?? '')}`);
+  else if (loc?.status === 'skipped') console.log(pc.dim('  外置熱詞庫 24 小時內已檢查過'));
+  else if (loc?.status === 'failed') warn(`外置熱詞庫更新失敗，不影響啟動：${loc.error ?? '未知原因'}`);
+  if (r.restart) {
+    if (!r.restart.stopped) warn('無法結束執行中的 Antigravity');
+    else if (r.restart.forced) warn('Antigravity 未在時限內結束，已強制結束後重新套用');
+    else console.log(`${sym.ok} 已結束執行中的 Antigravity，以便重新套用`);
+  }
   switch (r.status) {
     case 'up-to-date':
       console.log(`${sym.ok} 已是最新修補狀態（${langLabel(r.lang ?? 'none')}），略過重新套用${r.cached ? pc.dim('（雜湊快取命中）') : ''}`);
@@ -44,6 +58,7 @@ export function printLaunchResult(r: LaunchResult): void {
     case 'locked':
       warn(`偵測到需要重新套用（${r.reasons.map((x) => REASON_LABEL[x]).join('、')}），但 Antigravity 可能正在執行、鎖住了檔案，本次先略過。`);
       console.log(pc.dim('  完全關閉 Antigravity（含系統匣圖示）後，再從捷徑開啟一次即可自動完成。'));
+      if (!r.restart) console.log(pc.dim('  或加上 --restart（捷徑：shortcut install --restart），讓 launch 自動結束並重新開啟 Antigravity。'));
       break;
     case 'failed':
       warn(`重新套用失敗，仍會啟動 Antigravity：${r.error ?? '未知原因'}`);
@@ -62,7 +77,10 @@ export async function launchCommand(opts: LaunchCommandOptions, deps: LaunchDeps
   const lang: ApplyLang | undefined = opts.lang === undefined ? undefined : parseApplyLang(opts.lang);
   let r: LaunchResult;
   try {
-    r = await smartLaunch({ lang, path: opts.path, reapply: opts.reapply !== false }, deps);
+    r = await smartLaunch(
+      { lang, path: opts.path, reapply: opts.reapply !== false, restart: opts.restart === true, updateLocales: opts.updateLocales === true },
+      deps,
+    );
   } catch (e) {
     if (e instanceof LaunchError) throw new CliError(e.message);
     throw e;

@@ -21,6 +21,8 @@ export interface ShortcutCommandOptions {
   path?: string;
   dir?: string;
   force?: boolean;
+  restart?: boolean;
+  updateLocales?: boolean;
 }
 
 export interface ShortcutCommandDeps {
@@ -53,7 +55,7 @@ function print(r: ShortcutResult): void {
 
 export async function shortcutCommand(action: string, opts: ShortcutCommandOptions, deps: ShortcutCommandDeps = defaultShortcutDeps()): Promise<number> {
   const lang: ApplyLang | undefined = opts.lang === undefined ? undefined : parseApplyLang(opts.lang);
-  const so = { name: opts.name, lang, path: opts.path, dir: opts.dir, force: opts.force };
+  const so = { name: opts.name, lang, path: opts.path, dir: opts.dir, force: opts.force, restart: opts.restart, updateLocales: opts.updateLocales };
   const root = deps.installRoot(opts.path);
   try {
     if (action === 'install') {
