@@ -85,7 +85,8 @@ npx github:Carinoasd/antigravity-i18n
 - 🔒 書き換え前にすべてのファイルの SHA-256 を計算してバックアップし、マニフェストに記録。**ワンクリックで完全に元に戻せます**
 - 🧪 `--dry-run` で一致件数とカバー率を事前に確認でき、ファイルには一切触れません
 - 🎛️ **アプリ内パネル**（`Ctrl + Alt + B`）：背景、壁紙コレクションとスライドショー、外観の微調整、5 言語の即時切り替え、未翻訳スキャン。すべて再起動なしで反映
-- 🚀 **スマートランチャーとデスクトップショートカット**：公式の自動アップデート後も日本語化を自動で復旧。常駐プロセスはなし（メモリ使用 0 MB）
+- 🚀 **スマートランチャーとデスクトップショートカット**：公式の自動アップデート後も日本語化を自動で復旧。`--restart` でファイルをロックしている Antigravity を終了してから再適用し、`--update-locales` で辞書を 1 日 1 回自動更新。常駐プロセスはなし（メモリ使用 0 MB）
+- 🔥 **ホット辞書**（App）：`update-locales` で最新の辞書をダウンロード。訳の追加・修正に新バージョンは不要で、`app.asar` の再適用も Antigravity の終了も要りません（ウィンドウを再読み込みすれば反映）
 - 🪶 **非侵入モード**：グローバルルールを追加するだけで AI が日本語で回答。アプリのファイルは一切変更しません
 - 🎨 **背景のみモード**：`--lang none` で英語 UI のまま背景とパネルだけを追加
 - ✅ CI 用の辞書検証ツールを内蔵（4 言語のキー一致、プレースホルダー、保護語、繁体字・簡体字の用語チェック）
@@ -124,22 +125,39 @@ Antigravity は自動アップデートのたびに `app.asar` を丸ごと置�
 antigravity-i18n shortcut install                          # launch を実行するデスクトップショートカットを作成
 antigravity-i18n shortcut install --name "Antigravity 日本語" --lang ja
 antigravity-i18n launch                                    # 直接実行することもできます
+antigravity-i18n shortcut install --restart --update-locales   # 必要なときは自動で再起動し、辞書も毎日更新
 ```
 
 | 状況 | `launch` の動作 |
 | --- | --- |
 | `app.asar` が前回の適用時と同じで、フックも最新 | そのまま起動（ハッシュはファイルサイズと更新日時でキャッシュするため、確認は数ミリ秒） |
 | SHA-256 が変わった（公式アップデート直後）、フックが古い、または `--lang` で別の言語を指定 | 新しい元ファイルをバックアップしてから再適用し、起動 |
-| Antigravity が起動中でファイルがロックされている | メッセージを表示して今回の再適用だけをスキップし、通常どおり起動 |
+| Antigravity が起動中でファイルがロックされている | メッセージを表示して今回の再適用だけをスキップし、通常どおり起動。`--restart` を付けると Antigravity を正常終了させ（時間切れのときだけ強制終了）、ロック解除を待って再適用してから起動し直します |
 
 | OS | ショートカット |
 | --- | --- |
 | Windows | デスクトップの `.lnk`（Antigravity のアイコン付き。最小化で実行するので黒いウィンドウがちらつきません） |
-| WSL | Windows 側に Antigravity がある場合、Windows のデスクトップに `.lnk` を作成し、`wsl.exe -d <ディストリビューション> -- … launch` で実行 |
+| WSL | Windows 側に Antigravity がある場合、Windows のデスクトップに `.lnk` を作成し、`wsl.exe -d <ディストリビューション> -- … launch` で実行（`wsl.exe` と PowerShell は Windows が入っているドライブから検出し、C ドライブを前提にしません） |
 | macOS | `~/Desktop/<名前>.command` |
 | Linux | `~/.local/share/applications/antigravity-i18n.desktop` |
 
 コントロールパネルの「デスクトップショートカット」からも作成できます。`npx` で実行している場合、ショートカットは npx の一時キャッシュを指すため、キャッシュが消えると使えなくなります。単体の実行ファイルかグローバルインストールでの利用をおすすめします。
+
+`--restart` は、再適用が必要で、かつ Antigravity が起動中のときだけ動作します（Windows／WSL は `taskkill`、macOS は `osascript`、Linux は `pkill`）。強制終了すると実行中のエージェントの作業が中断されることがあるため、初期状態ではオフです。
+
+## 🔥 ホット辞書：`update-locales`
+
+辞書の PR が `main` にマージされたら、`update-locales` を一度実行するだけで App の翻訳を更新できます。新バージョンへの更新、単体実行ファイルの再ビルド、Antigravity の終了、`app.asar` の再適用はどれも不要です（ウィンドウを再読み込みすると反映されます）。
+
+```bash
+antigravity-i18n update-locales                      # GitHub main の最新コミットの辞書を取得
+antigravity-i18n update-locales --source ./locales   # ローカルや PR の辞書を試す
+antigravity-i18n update-locales --clear              # 外部辞書を削除し、app.asar の内蔵辞書に戻す
+```
+
+- 取得した辞書は CI と同じルールで検証し、すべて通った場合だけ `~/.antigravity-i18n/runtime-pack.json` に保存します（WSL では Windows のホームにもミラー）
+- App のフック v9 がウィンドウを開くたびに読み込み、内蔵の訳を 1 件ずつ上書きします。ファイルがない・壊れているときは自動で内蔵辞書に戻ります
+- 反映されるのは実行時の翻訳だけで、ネイティブメニューやダイアログは `app.asar` の内蔵辞書のままです
 
 ## 🔒 安全なバックアップと復元
 
@@ -181,8 +199,9 @@ antigravity-i18n rules install --lang ja         # 非侵入モード：AI の�
 | `restore [--target ...] [--path <フォルダー>] [--force]` | バックアップの SHA-256 を検証し、1 バイト単位で元に戻します |
 | `rules <install\|remove\|status> [--lang <zh-TW\|zh-CN\|ja\|ko>]` | `~/.gemini/config/rules/language-<言語>.md`（`trigger: always_on`）を管理します |
 | `bg set <画像>` / `bg preset <名前>` / `bg presets` / `bg on\|off\|clear\|status` | 背景のカスタマイズ（`--opacity`、`--blur`、`--size`、`--position`、`--mode overlay\|underlay`、`--tint`） |
-| `launch [--lang <言語>] [--path <フォルダー>] [--no-reapply]` | スマートランチャー：公式アップデート後なら再適用してから Antigravity を起動し、すぐに終了します |
-| `shortcut <install\|remove\|status> [--name <名前>] [--lang ...] [--path <フォルダー>] [--dir <フォルダー>] [--force]` | `launch` を実行するデスクトップショートカットを作成・削除します |
+| `launch [--lang <言語>] [--path <フォルダー>] [--no-reapply] [--restart] [--update-locales]` | スマートランチャー：公式アップデート後なら再適用してから Antigravity を起動し、すぐに終了します |
+| `shortcut <install\|remove\|status> [--name <名前>] [--lang ...] [--path <フォルダー>] [--dir <フォルダー>] [--force] [--restart] [--update-locales]` | `launch` を実行するデスクトップショートカットを作成・削除します |
+| `update-locales [--source <URL\|フォルダー>] [--clear]` | ホット辞書を更新・削除します（新バージョンも再適用も不要） |
 | `validate` | CI 用の辞書検証（終了コード 0 / 1） |
 
 本ツールを更新したら、`launch`（またはショートカット）から一度 Antigravity を起動するか、`antigravity-i18n apply --target app --lang ja --force` を実行して App のフックを更新してください（必要なときは `status` が知らせてくれます）。
@@ -203,7 +222,7 @@ macOS ではアプリの中身を変更するとコード署名が無効にな�
 翻訳されていない文字列や、不自然な訳を見つけたらぜひ教えてください。
 
 1. **いちばん手軽な方法**：Antigravity で `Ctrl + Alt + B` → 「このページをスキャン」→ 「JSON をコピー」の順に押し、「GitHub で報告」から開く[未翻訳報告フォーム](https://github.com/Carinoasd/antigravity-i18n/issues/new?template=missing-translation.yml)に JSON を貼り付けてください。
-2. **Pull Request を送る**：`locales/<言語>/<モジュール>.json` を編集し、**4 言語すべてに同じキーを追加**します（キーは画面に表示される英語と完全に一致させてください）。`node dist/cli.js validate` を実行し、エラーが 0 件であることを確認してから送ってください。
+2. **Pull Request を送る**：`locales/<言語>/<モジュール>.json` を編集し、**4 言語すべてに同じキーを追加**します（キーは画面に表示される英語と完全に一致させてください）。`node dist/cli.js validate` を実行し、エラーが 0 件であることを確認してから送ってください。`main` にマージされた辞書は、利用者が `update-locales` を実行するだけで届きます（新バージョンを待つ必要はありません）。
 3. 用語のルールと PR のチェックリストは [CONTRIBUTING.md](./CONTRIBUTING.md) にまとめています。
 
 ## そのほかのドキュメント

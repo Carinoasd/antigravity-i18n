@@ -85,7 +85,8 @@ npx github:Carinoasd/antigravity-i18n
 - 🔒 应用前自动计算 SHA-256、备份原始文件并写入 Manifest，可**一键无损还原**
 - 🧪 `--dry-run` 先预览命中字符串数与覆盖率，不改动任何文件
 - 🎛️ **界面内面板**（`Ctrl + Alt + B`）：背景、壁纸收藏夹与轮播、外观微调、五语即时切换、未翻译扫描，全部无需重启
-- 🚀 **智能启动器与桌面快捷方式**：不怕官方自动更新，且不常驻任何后台程序（0 MB 内存）
+- 🚀 **智能启动器与桌面快捷方式**：不怕官方自动更新，且不常驻任何后台程序（0 MB 内存）；`--restart` 会先结束锁住文件的 Antigravity 再重新应用，`--update-locales` 每天自动更新一次词库
+- 🔥 **外置热词库**（App）：`update-locales` 下载最新词库，补新词条、修错译不必升级版本、不必重新应用 `app.asar`、不必关闭 Antigravity（重新加载窗口即生效）
 - 🪶 **零侵入模式**：只安装全局规则，让 AI 用指定语言回复，完全不修改安装文件
 - 🎨 **仅背景模式**：`--lang none` 保持英文界面，只加上背景与面板
 - ✅ 内置 CI 词库校验器（四种语言 key 一致性、占位符、保护词、繁简用语检查）
@@ -124,22 +125,39 @@ Antigravity 自动更新时会整个替换 `app.asar`，本地化就没了。`la
 antigravity-i18n shortcut install                          # 在桌面创建指向 launch 的快捷方式
 antigravity-i18n shortcut install --name "Antigravity 简体中文" --lang zh-CN
 antigravity-i18n launch                                    # 也可以直接运行
+antigravity-i18n shortcut install --restart --update-locales   # 需要时自动重启，并每天更新词库
 ```
 
 | 情况 | `launch` 的动作 |
 | --- | --- |
 | `app.asar` 与上次修补后一致、挂钩为最新版 | 直接启动（以文件大小和修改时间缓存哈希，毫秒级跳过） |
 | SHA-256 改变（官方刚更新）、挂钩为旧版，或 `--lang` 指定了不同语言 | 备份新版原始文件后重新应用，再启动 |
-| Antigravity 已在运行、文件被锁定 | 显示提示、跳过本次重新应用，照常启动 |
+| Antigravity 已在运行、文件被锁定 | 显示提示、跳过本次重新应用，照常启动；加上 `--restart` 时会先正常退出 Antigravity（超时才强制结束），等待解锁后重新应用并重新打开 |
 
 | 平台 | 快捷方式 |
 | --- | --- |
 | Windows | 桌面 `.lnk`：Antigravity 图标，最小化运行（不会闪黑窗） |
-| WSL | 检测到 Windows 端的 Antigravity 时，在 Windows 桌面创建 `.lnk`，通过 `wsl.exe -d <发行版> -- … launch` 运行 |
+| WSL | 检测到 Windows 端的 Antigravity 时，在 Windows 桌面创建 `.lnk`，通过 `wsl.exe -d <发行版> -- … launch` 运行（`wsl.exe` 与 PowerShell 按 Windows 实际所在的磁盘检测，不假设 C 盘） |
 | macOS | `~/Desktop/<名称>.command` |
 | Linux | `~/.local/share/applications/antigravity-i18n.desktop` |
 
 图形控制台也有“桌面快捷方式”区块。通过 `npx` 运行时，快捷方式会指向 npx 的临时缓存，建议改用单文件可执行程序或全局安装。
+
+`--restart` 只在需要重新应用、且 Antigravity 正在运行时才会动作（Windows／WSL 用 `taskkill`，macOS 用 `osascript`，Linux 用 `pkill`）。强制结束可能中断正在执行的代理任务，因此默认关闭。
+
+## 🔥 外置热词库：`update-locales`
+
+词库 PR 合并到 `main` 后，只要运行一次 `update-locales` 就能更新 App 的界面翻译：不必升级版本、不必重新打包单文件程序、不必关闭 Antigravity，也不必重新应用 `app.asar`（重新加载窗口即生效）。
+
+```bash
+antigravity-i18n update-locales                      # 下载 GitHub main 最新 commit 的词库
+antigravity-i18n update-locales --source ./locales   # 先试本地或某个 PR 的词库
+antigravity-i18n update-locales --clear              # 移除外置词库，改回 app.asar 内置词库
+```
+
+- 下载的词库按与 CI 相同的规则校验，全部通过才写入 `~/.antigravity-i18n/runtime-pack.json`（WSL 另外同步到 Windows 主目录）
+- App 主进程挂钩 v9 每次加载窗口时读取它，逐条覆盖内置译文；文件不存在或损坏时自动退回内置词库
+- 只影响运行时翻译；原生菜单、对话框仍使用 `app.asar` 内置词库
 
 ## 🔒 安全备份与还原
 
@@ -181,8 +199,9 @@ antigravity-i18n rules install --lang zh-CN      # 零侵入：只让 AI 用简�
 | `restore [--target ...] [--path <目录>] [--force]` | 校验备份 SHA-256 并逐字节还原 |
 | `rules <install\|remove\|status> [--lang <zh-TW\|zh-CN\|ja\|ko>]` | 管理 `~/.gemini/config/rules/language-<语言>.md`（`trigger: always_on`） |
 | `bg set <图片>` / `bg preset <名称>` / `bg presets` / `bg on\|off\|clear\|status` | 自定义背景（`--opacity`、`--blur`、`--size`、`--position`、`--mode overlay\|underlay`、`--tint`） |
-| `launch [--lang <语言>] [--path <目录>] [--no-reapply]` | 智能启动器：官方自动更新后先重新应用，再启动 Antigravity 并立即退出 |
-| `shortcut <install\|remove\|status> [--name <名称>] [--lang ...] [--path <目录>] [--dir <目录>] [--force]` | 创建／移除指向 `launch` 的桌面快捷方式 |
+| `launch [--lang <语言>] [--path <目录>] [--no-reapply] [--restart] [--update-locales]` | 智能启动器：官方自动更新后先重新应用，再启动 Antigravity 并立即退出 |
+| `shortcut <install\|remove\|status> [--name <名称>] [--lang ...] [--path <目录>] [--dir <目录>] [--force] [--restart] [--update-locales]` | 创建／移除指向 `launch` 的桌面快捷方式 |
+| `update-locales [--source <网址\|目录>] [--clear]` | 更新或移除外置热词库（不必升级版本、不必重新应用） |
 | `validate` | CI 用词库校验（exit code 0 / 1） |
 
 升级本工具后，请通过 `launch`（或桌面快捷方式）打开一次 Antigravity，或运行 `antigravity-i18n apply --target app --lang <语言> --force`，以更新 App 挂钩（`status` 会提示）。
@@ -201,7 +220,7 @@ macOS 修改 App 内容会使代码签名失效，应用后请运行 `codesign -
 ## 🤝 贡献词库
 
 1. **最快的方式**：在 Antigravity 中按 `Ctrl + Alt + B` → 扫描本页 → 复制 JSON，再点“到 GitHub 反馈”，把 JSON 粘贴到[缺少翻译的 Issue 模板](https://github.com/Carinoasd/antigravity-i18n/issues/new?template=missing-translation.yml)。
-2. **直接提 PR**：修改 `locales/<语言>/<模块>.json`，**四种语言同时加上相同的 key**（key 必须与界面上的英文完全一致），运行 `node dist/cli.js validate` 确认 0 错误后提交。
+2. **直接提 PR**：修改 `locales/<语言>/<模块>.json`，**四种语言同时加上相同的 key**（key 必须与界面上的英文完全一致），运行 `node dist/cli.js validate` 确认 0 错误后提交。合并到 `main` 后，用户运行 `update-locales` 即可获取，不必等待新版本。
 3. 用语规范（例如 zh-CN 用“设置”“默认”“文件夹”）与 PR 检查清单见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 更多文档

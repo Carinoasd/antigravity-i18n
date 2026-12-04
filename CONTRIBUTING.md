@@ -50,7 +50,11 @@ locales/
 1. **同時**在 `zh-TW/` 與 `zh-CN/` 的同一個模組新增相同的 key。
 2. 確認英文原文確實出現在 Antigravity 介面中（建議附上截圖或所在畫面）。
 3. 執行 `node dist/cli.js validate`，確認沒有錯誤。
-4. 可用 `antigravity-i18n apply --lang zh-TW --dry-run` 觀察命中數是否增加。
+4. 可用 `antigravity-i18n apply --lang zh-TW --dry-run` 觀察命中數是否增加；想在 App 裡直接看效果，可執行 `antigravity-i18n update-locales --source ./locales` 載入本機詞庫（`--clear` 還原）。
+
+Antigravity 升級後，先執行 `npm run build` 與 `npm run scan:antigravity -- --out scan/report.json`（唯讀）：報告會列出掛鉤需要排除的新協定、靜態替換的可疑位置，以及 Hub 前端尚未翻譯的新字串，`scan/report.todo.json` 可直接作為新增詞條的範本。
+
+詞庫 PR 合併到 `main` 後，使用者執行 `update-locales`（或捷徑加上 `--update-locales`）即可取得，不必等新版本；只有靜態層（原生選單、對話框）的變更需要隨新版本發佈。
 
 ### 替換規則（為什麼有些字串沒被翻譯？）
 
