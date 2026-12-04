@@ -23,6 +23,8 @@
 ### 修正
 
 - **主行程掛鉤升級為 v8（相容 Antigravity v2.37+）**：`isInternalUrl()` 新增排除 `agy-mcp-app:`（v2.37.0 MCP App 視圖協定）、`agy-browser-stream:`（WebRTC 隱藏擷取視窗）與 `agy-favicon:`（快取圖示協定），避免將翻譯 runtime 或 `Ctrl+Alt+B` 面板誤注入非介面視窗；`bg status` 提示同步補上 v7 → v8 說明。
+- **App 模型選單的「Usage」改譯為「用量」**：v2.37 的「Usage」是模型選單裡的使用量檢視，原本受跨模組一致規則限制，被迫與 `agy` 說明的「Usage」同譯為「用法」。App 改為「用量／用量／使用量／사용량」（與既有的「Models & Usage」一致），`agy` 維持「用法」。
+- **`validate` 跨模組一致性改依目標檢查**：同名 key 只在會合併進同一目標（`TARGET_MODULES`：`app`／`ide`／`cli`）的模組之間必須譯文一致，不同目標的模組可依各自介面翻譯；同一組衝突只回報一次。
 
 ### 新增與改進
 
