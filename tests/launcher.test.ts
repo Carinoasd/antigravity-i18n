@@ -154,6 +154,17 @@ describe('launch：平台啟動指令（純函式）', () => {
     expect(() => launchCommandFor(root, { ...env, wsl: false })).toThrow(LaunchError);
   });
 
+  it('WSL：不假設 Windows 裝在 C 槽（D 槽系統、E 槽安裝），找不到系統程式時交給 PATH', () => {
+    const root = '/mnt/e/Apps/Antigravity';
+    const c = launchCommandFor(root, { platform: 'linux', wsl: true, exists: has(`${root}/Antigravity.exe`, '/mnt/d/Windows/System32/cmd.exe') });
+    expect(c.cmd).toBe('/mnt/d/Windows/System32/cmd.exe');
+    expect(c.cwd).toBe('/mnt/d');
+    expect(c.args.at(-1)).toBe('E:\\Apps\\Antigravity\\Antigravity.exe');
+    const viaPath = launchCommandFor(root, { platform: 'linux', wsl: true, exists: has(`${root}/Antigravity.exe`) });
+    expect(viaPath.cmd).toBe('cmd.exe');
+    expect(viaPath.cwd).toBeUndefined();
+  });
+
   it('WSL：路徑含 cmd.exe 特殊字元時拒絕啟動（防止指令注入）', () => {
     for (const user of ['a&calc', 'a|b', 'a^b', 'a%PATH%', 'a>b']) {
       const root = `/mnt/c/Users/${user}/Antigravity`;

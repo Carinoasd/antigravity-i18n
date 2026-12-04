@@ -1,6 +1,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { findWslWindowsTool } from '../config/paths.js';
 import type { ApplyLang, DetectedTarget, Dictionary, Manifest } from '../types.js';
 import type { AsarArchiver } from './asar.js';
 import { listManifests, manifestPathFor, readManifest, sha256File } from './backup.js';
@@ -107,11 +108,12 @@ export function launchCommandFor(installRoot: string, env: LaunchEnv): LaunchCom
     const winExe = wslToWindowsPath(exe);
     if (!winExe) throw new LaunchError(`無法把 ${exe} 轉換為 Windows 路徑`);
     if (CMD_META_RE.test(winExe)) throw new LaunchError(`Antigravity 的安裝路徑含有 cmd.exe 特殊字元，無法安全啟動：${winExe}`);
-    const cmdExe = '/mnt/c/Windows/System32/cmd.exe';
+    // 依序在各磁碟尋找 cmd.exe（不假設 Windows 裝在 C 槽）；找不到時交給 PATH
+    const tool = findWslWindowsTool('cmd.exe', env.exists);
     return {
-      cmd: env.exists(cmdExe) ? cmdExe : 'cmd.exe',
+      cmd: tool ? tool.path : 'cmd.exe',
       args: ['/d', '/c', 'start', '', winExe],
-      cwd: env.exists('/mnt/c') ? '/mnt/c' : undefined,
+      cwd: tool ? tool.drive : undefined,
       display: `cmd.exe /c start "" "${winExe}"`,
       waitForExit: true,
     };

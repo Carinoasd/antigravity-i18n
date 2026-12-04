@@ -18,6 +18,23 @@ export interface PathEnv {
 /** WSL 的 Windows 系統磁碟掛載點 */
 export const WSL_WINDOWS_DRIVE = '/mnt/c';
 
+/** WSL 掛載 Windows 磁碟的代號順序：C 優先，其餘依字母順序（不假設 Windows 一定裝在 C 槽） */
+export const WSL_DRIVE_LETTERS: readonly string[] = ['c', ...'abdefghijklmnopqrstuvwxyz'];
+
+/**
+ * 在 WSL 中找出 Windows 系統程式（`/mnt/<磁碟>/Windows/System32/<name>`，例如 cmd.exe、tasklist.exe）：
+ * 依序檢查各磁碟代號，回傳程式路徑與所在磁碟的掛載點；都找不到時回傳 null，
+ * 由呼叫端改用程式名稱交給 PATH 解析（WSL interop 預設會附加 Windows 的 PATH）。
+ */
+export function findWslWindowsTool(name: string, exists: (p: string) => boolean = (p) => fs.existsSync(p)): { path: string; drive: string } | null {
+  for (const letter of WSL_DRIVE_LETTERS) {
+    const drive = `/mnt/${letter}`;
+    const p = `${drive}/Windows/System32/${name}`;
+    if (exists(p)) return { path: p, drive };
+  }
+  return null;
+}
+
 const WSL_SKIP_USERS = new Set(['all users', 'default', 'default user', 'public', 'defaultapppool', 'wdagutilityaccount']);
 
 /** 判斷目前是否在 WSL 中執行 */
